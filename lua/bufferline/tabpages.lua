@@ -146,6 +146,7 @@ function M.get_components(state)
       buffers = buffers,
       id = tab_num,
       ordinal = i,
+      number_ordinal = i,
       diagnostics = get_diagnostics(buffers, options),
       name_formatter = options.name_formatter,
       hidden = false,
@@ -154,7 +155,7 @@ function M.get_components(state)
     tab.letter = pick.get(tab)
     components[#components + 1] = tab
   end
-  return vim.tbl_map(function(tab) return ui.element(state, tab) end, duplicates.mark(components))
+  return duplicates.mark(components)
 end
 
 return M

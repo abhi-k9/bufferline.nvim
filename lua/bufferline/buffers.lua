@@ -1,5 +1,4 @@
 local lazy = require("bufferline.lazy")
-local ui = lazy.require("bufferline.ui") ---@module "bufferline.ui"
 local groups = lazy.require("bufferline.groups") ---@module "bufferline.groups"
 local config = lazy.require("bufferline.config") ---@module "bufferline.config"
 local utils = lazy.require("bufferline.utils") ---@module "bufferline.utils"
@@ -67,6 +66,7 @@ function M.get_components(state)
       path = api.nvim_buf_get_name(buf_id),
       id = buf_id,
       ordinal = i,
+      number_ordinal = i,
       diagnostics = all_diagnostics[buf_id],
       name_formatter = options.name_formatter,
     })
@@ -75,7 +75,7 @@ function M.get_components(state)
     components[i] = buf
   end
 
-  return vim.tbl_map(function(buf) return ui.element(state, buf) end, duplicates.mark(components))
+  return duplicates.mark(components)
 end
 
 return M

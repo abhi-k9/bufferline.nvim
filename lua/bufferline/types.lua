@@ -26,7 +26,7 @@
 ---@field public style_preset? bufferline.StylePreset | bufferline.StylePreset[]
 ---@field public view? string
 ---@field public debug? bufferline.DebugOpts
----@field public numbers? 'none' | 'ordinal' | 'buffer_id' | 'both' | fun(opts: { ordinal: number, id: number, lower: number_helper, raise: number_helper }): string
+---@field public numbers? 'none' | 'ordinal' | 'buffer_id' | 'both' | fun(opts: NumbersFuncOpts): string
 ---@field public buffer_close_icon? string
 ---@field public modified_icon? string
 ---@field public close_icon? string
@@ -152,6 +152,8 @@
 ---@field public modifiable boolean
 ---@field public buftype string
 ---@field public letter string?
+---@field number_ordinal integer Original ordinal for number labels, before sorting
+---@field jump_position integer?
 ---@field public ordinal integer
 ---@field public duplicated bufferline.Duplicate
 ---@field public prefix_count integer

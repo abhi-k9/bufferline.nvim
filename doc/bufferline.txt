@@ -70,7 +70,7 @@ The available configuration are:
             mode = "buffers", -- set to "tabs" to only show tabpages instead
             style_preset = bufferline.style_preset.default, -- or bufferline.style_preset.minimal,
             themable = true | false, -- allows highlight groups to be overriden i.e. sets highlights as default
-            numbers = "none" | "ordinal" | "buffer_id" | "both" | function({ ordinal, id, lower, raise }): string,
+            numbers = "none" | "ordinal" | "buffer_id" | "both" | function({ ordinal, jump_position, id, lower, raise }): string,
             close_command = "bdelete! %d",       -- can be a string | function, | false see "Mouse actions"
             right_mouse_command = "bdelete! %d", -- can be a string | function | false, see "Mouse actions"
             left_mouse_command = "buffer %d",    -- can be a string | function, | false see "Mouse actions"
@@ -275,7 +275,8 @@ in determining the appearance of this section.
 It is passed a table with the following keys:
   * `raise` - a helper function to convert the passed number to superscript e.g. `raise(id)`.
   * `lower` - a helper function to convert the passed number to subscript e.g. `lower(id)`.
-  * `ordinal` - The buffer ordinal number.
+  * `ordinal` - The buffer ordinal number before grouping and sorting.
+  * `jump_position` - The one-based target of :BufferLineGoToBuffer.
   * `id` - The buffer ID.
 >
   -- For ⁸·₂
@@ -765,16 +766,17 @@ MAPPINGS                                               *bufferline-mappings*
 
 `BufferLineGoToBuffer`
 
-You can select a buffer by it's visible position in the bufferline using the `BufferLineGoToBuffer`
-command. This means that if you have 60 buffers open but only 7 visible in the bufferline
-using `BufferLineGoToBuffer 4` will go to the 4th visible buffer but not necessarily the 5th in the
-absolute list of open buffers. To select the last visible buffer, you can also use `BufferLineGoToBuffer -1`.
->
+BufferLineGoToBuffer uses the one-based position after grouping and sorting.
+It skips hidden groups and group markers. Clipping the strip does not renumber
+buffers. Use -1 for the last buffer in that order.
 
-  <- (30) | buf31 | buf32 | buf33 | buf34 | buf35 | buf36 | buf37 (24) ->
+In a numbers callback, opts.jump_position matches this command. opts.ordinal
+retains its pre-grouping numbering. To show jump targets one through nine:
+>lua
+  numbers = function(opts)
+    return opts.jump_position <= 9 and opts.raise(opts.jump_position) or ""
+  end,
 <
-
-Using `BufferLineGoToBuffer 4` will open `buf34` as it is the 4th visible buffer.
 
 This can then be mapped using
 
@@ -796,11 +798,8 @@ If you'd rather map these yourself, use:
 >vim
     nnoremap mymap :lua require"bufferline".go_to(num)<CR>
 
-Alternatively, if you want to instead jump to the absolute position of the
-buffer in the bufferline (as displayed by the ordinal buffer numbers), you can
-use the `lua` API to set it up using `require'bufferline'.go_to(number, absolute)`,
-where absolute is a boolean that determines whether to use the
-absolute buffer position or the visible/relative one.
+The Lua API go_to(number) uses viewport-relative positions. Pass true as the
+second argument for the full order used by BufferLineGoToBuffer.
 
 >vim
   nnoremap <silent><leader>1 <cmd>lua require("bufferline").go_to(1, true)<cr>

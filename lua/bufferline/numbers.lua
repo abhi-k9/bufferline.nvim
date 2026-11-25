@@ -1,6 +1,7 @@
 local config = require("bufferline.config")
 
 ---@class NumbersFuncOpts
+---@field jump_position integer
 ---@field ordinal number
 ---@field id number
 ---@field lower number_helper
@@ -66,9 +67,11 @@ local lower, raise = to_style(subscript_numbers), to_style(superscript_numbers)
 ---@param numbers numbers_opt
 ---@return string
 local function prefix(buffer, numbers)
+  local ordinal = buffer.number_ordinal or buffer.ordinal
   if type(numbers) == "function" then
     local ok, number = pcall(numbers, {
-      ordinal = buffer.ordinal,
+      ordinal = ordinal,
+      jump_position = buffer.jump_position,
       id = buffer.id,
       lower = lower,
       raise = raise,
@@ -77,9 +80,9 @@ local function prefix(buffer, numbers)
   end
   -- if mode is both, numbers will look similar to lightline-bufferline,
   -- buffer_id at top left and ordinal number at bottom right
-  if numbers == "both" then return construct_number(buffer.id) .. construct_number(buffer.ordinal, maps.subscript) end
+  if numbers == "both" then return construct_number(buffer.id) .. construct_number(ordinal, maps.subscript) end
 
-  return construct_number(numbers == "ordinal" and buffer.ordinal or buffer.id)
+  return construct_number(numbers == "ordinal" and ordinal or buffer.id)
 end
 
 --- @param context bufferline.RenderContext

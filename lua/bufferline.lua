@@ -73,13 +73,18 @@ local function bufferline()
 
   state.set({ current_element_index = current_idx })
   components = not is_tabline and groups.render(components, sorter) or sorter(components)
+  -- Number labels and absolute jumps share the same focusable, unclipped list.
+  state.set({ components = components })
+  for position, element in ipairs(state.components) do
+    element.jump_position = position
+    ui.element(state, element)
+  end
   local tabline = ui.tabline(components, tabpages.get())
 
   state.set({
     --- store the full unfiltered lists
     __components = components,
     --- Store copies without focusable/hidden elements
-    components = components,
     visible_components = tabline.visible_components,
     --- size data stored for use elsewhere e.g. hover positioning
     left_offset_size = tabline.left_offset_size,
@@ -170,7 +175,7 @@ local function setup_commands()
   command("BufferLineSortByDirectory", function() M.sort_by("directory") end)
   command("BufferLineSortByRelativeDirectory", function() M.sort_by("relative_directory") end)
   command("BufferLineSortByTabs", function() M.sort_by("tabs") end)
-  command("BufferLineGoToBuffer", function(opts) M.go_to(opts.args) end, { nargs = 1 })
+  command("BufferLineGoToBuffer", function(opts) M.go_to(opts.args, true) end, { nargs = 1 })
   command("BufferLineTogglePin", function() groups.toggle_pin() end, { nargs = 0 })
   command("BufferLineTabRename", function(opts) M.rename_tab(opts.fargs) end, { nargs = "*" })
   command("BufferLineGroupClose", function(opts) groups.action(opts.args, "close") end, {
