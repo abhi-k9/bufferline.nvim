@@ -138,22 +138,26 @@ local function setup_autocommands(conf)
   end
 
   api.nvim_create_autocmd("BufRead", {
+    group = BUFFERLINE_GROUP,
     pattern = "*",
     once = true,
     callback = function() vim.schedule(groups.handle_group_enter) end,
   })
 
   api.nvim_create_autocmd("BufEnter", {
+    group = BUFFERLINE_GROUP,
     pattern = "*",
     callback = function() groups.handle_group_enter() end,
   })
 
   api.nvim_create_autocmd("User", {
+    group = BUFFERLINE_GROUP,
     pattern = "BufferLineHoverOver",
     callback = function(args) ui.on_hover_over(args.buf, args.data) end,
   })
 
   api.nvim_create_autocmd("User", {
+    group = BUFFERLINE_GROUP,
     pattern = "BufferLineHoverOut",
     callback = ui.on_hover_out,
   })
@@ -188,12 +192,18 @@ local function setup_commands()
   })
 end
 
+local diagnostic_handler = {
+  show = function() ui.refresh() end,
+  hide = function() ui.refresh() end,
+}
+
 local function setup_diagnostic_handler(preferences)
-  if preferences.options.diagnostics == "nvim_lsp" and preferences.options.diagnostics_update_on_event then
-    vim.diagnostic.handlers["bufferline"] = {
-      show = function() ui.refresh() end,
-      hide = function() ui.refresh() end,
-    }
+  local handlers = vim.diagnostic.handlers
+  local opts = preferences.options
+  if opts.diagnostics == "nvim_lsp" and opts.diagnostics_update_on_event then
+    if handlers.bufferline == nil then handlers.bufferline = diagnostic_handler end
+  elseif handlers.bufferline == diagnostic_handler then
+    handlers.bufferline = nil
   end
 end
 
