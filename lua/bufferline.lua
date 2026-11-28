@@ -122,10 +122,19 @@ local function setup_autocommands(conf)
   })
   if not options or vim.tbl_isempty(options) then return end
   if options.persist_buffer_sort then
+    if vim.fn.exists("##SessionLoadPre") == 1 then
+      api.nvim_create_autocmd("SessionLoadPre", {
+        group = BUFFERLINE_GROUP,
+        callback = function() vim.g[require("bufferline.constants").positions_key] = nil end,
+      })
+    end
     api.nvim_create_autocmd("SessionLoadPost", {
       pattern = "*",
       group = BUFFERLINE_GROUP,
-      callback = function() state.custom_sort = utils.restore_positions() end,
+      callback = function()
+        local ids = utils.restore_positions()
+        state.custom_sort = ids and #ids > 0 and ids or nil
+      end,
     })
   end
   if not options.always_show_bufferline then

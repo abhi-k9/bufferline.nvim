@@ -185,18 +185,36 @@ end
 ---@return number[]?
 function M.restore_positions()
   local str = vim.g[constants.positions_key]
+  if type(str) ~= "string" then return nil end
   local ok, paths = pcall(vim.json.decode, str)
-  if not ok or type(paths) ~= "table" or #paths == 0 then return nil end
-  local ids = vim.tbl_map(function(path)
-    local escaped = fn.fnameescape(path)
-    return fn.bufnr("^" .. escaped .. "$" --[[@as integer]])
-  end, paths)
-  return vim.tbl_filter(function(id) return id ~= -1 end, ids)
+  if not ok or type(paths) ~= "table" or not M.is_list(paths) or #paths == 0 then return nil end
+  for _, path in ipairs(paths) do
+    if type(path) ~= "string" or path:find("%z") then return nil end
+  end
+
+  local by_name, ids = {}, {}
+  for _, id in ipairs(api.nvim_list_bufs()) do
+    local name = api.nvim_buf_get_name(id)
+    if name ~= "" then by_name[name] = id end
+  end
+  for _, path in ipairs(paths) do
+    if by_name[path] then
+      table.insert(ids, by_name[path])
+      by_name[path] = nil
+    end
+  end
+  return ids
 end
 
 ---@param ids number[]
 function M.save_positions(ids)
-  local paths = vim.tbl_map(function(id) return vim.api.nvim_buf_get_name(id) end, ids)
+  local paths = {}
+  for _, id in ipairs(ids) do
+    if api.nvim_buf_is_valid(id) then
+      local name = api.nvim_buf_get_name(id)
+      if name ~= "" then table.insert(paths, name) end
+    end
+  end
   vim.g[constants.positions_key] = vim.json.encode(paths)
 end
 

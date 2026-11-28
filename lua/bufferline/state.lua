@@ -43,5 +43,6 @@ function M.set(new_state)
 end
 
 return setmetatable(M, {
-  __index = function(_, k) return state[k] end,
+  __index = state,
+  __newindex = state,
 })
