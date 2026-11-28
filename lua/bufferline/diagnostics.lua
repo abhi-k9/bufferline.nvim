@@ -21,8 +21,11 @@ setmetatable(severity_name, {
 })
 
 local last_diagnostics_result = {}
+local coc_request_id = 0
 
 function M.setup()
+  -- Pending CoC replies belong to the previous setup.
+  coc_request_id = coc_request_id + 1
   last_diagnostics_result = {}
   local cache = package.loaded["bufferline.diagnostic_cache"]
   if cache then cache.reset() end
@@ -99,8 +102,10 @@ local get_diagnostics = {
     local diagnostics = {}
 
     function M.refresh_coc_diagnostics()
+      coc_request_id = coc_request_id + 1
+      local id = coc_request_id
       pcall(fn.CocActionAsync, "diagnosticList", function(err, res)
-        if err ~= vim.NIL then return end
+        if id ~= coc_request_id or err ~= vim.NIL then return end
         res = type(res) == "table" and res or {}
         local result = {}
         local bufname2bufnr = {}
