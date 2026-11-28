@@ -36,14 +36,19 @@ end
 ---Handle a user "command" which can be a string or a function
 ---@param command string|function
 ---@param id number
-local function handle_user_command(command, id)
+---@param after? function
+local function handle_user_command(command, id, after)
   if not command then return end
   if type(command) == "function" then
     command(id)
+    if after then after() end
   elseif type(command) == "string" then
     -- Fix #574 without the scheduling the command the tabline does not refresh correctly
+    local is_valid = config:is_tabline() and api.nvim_tabpage_is_valid or api.nvim_buf_is_valid
     vim.schedule(function()
+      if not is_valid(id) then return end
       vim.cmd(fmt(command, id))
+      if after then after() end
       ui.refresh()
     end)
   end
@@ -65,7 +70,7 @@ end
 ---@param id number
 local function delete_element(id)
   if config:is_tabline() then
-    vim.cmd("tabclose " .. id)
+    utils.close_tab(id)
   else
     handle_close(id)
   end
@@ -105,9 +110,16 @@ function M.close_with_pick()
 end
 
 function M.unpin_and_close(id)
-  local win_id = id or vim.api.nvim_get_current_buf()
-  handle_close(win_id)
-  groups.remove_id_from_manual_groupings(win_id)
+  local target = id or get_current_element()
+  if config:is_tabline() then return handle_close(target) end
+  if not api.nvim_buf_is_valid(target) then return end
+  if not api.nvim_buf_is_loaded(target) and not vim.bo[target].buflisted then return handle_close(target) end
+  handle_user_command(config.options.close_command, target, function()
+    -- Wipes already release membership. :bdelete can leave a valid, unloaded buffer.
+    if groups.is_pinned(target) and not api.nvim_buf_is_loaded(target) and not vim.bo[target].buflisted then
+      groups.remove_element("pinned", { id = target })
+    end
+  end)
 end
 
 --- Open a element based on it's visible position in the list

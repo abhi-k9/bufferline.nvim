@@ -166,7 +166,10 @@ end
 ---@return integer
 function M.get_tab_count() return #fn.gettabinfo() end
 
-function M.close_tab(tabhandle) vim.cmd("tabclose " .. api.nvim_tabpage_get_number(tabhandle)) end
+function M.close_tab(tabhandle)
+  if not api.nvim_tabpage_is_valid(tabhandle) or #api.nvim_list_tabpages() == 1 then return end
+  vim.cmd("tabclose " .. api.nvim_tabpage_get_number(tabhandle))
+end
 
 --- Wrapper around `vim.notify` that adds message metadata
 ---@param msg string | string[]

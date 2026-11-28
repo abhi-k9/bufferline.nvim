@@ -723,7 +723,7 @@ function Config:resolve(defaults)
     opts.sort_by = "tabs"
     if opts.show_tab_indicators then opts.show_tab_indicators = false end
     opts.close_command = utils.close_tab
-    opts.right_mouse_command = "tabclose %d"
+    opts.right_mouse_command = utils.close_tab
     opts.left_mouse_command = api.nvim_set_current_tabpage
   end
   return hl
