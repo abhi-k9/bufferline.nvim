@@ -59,15 +59,11 @@ local function bufferline()
 
   -- NOTE: keep track of the previous state so it can be used for sorting
   -- specifically to position newly opened buffers next to the buffer that was previously open
-  local prev_idx, prev_components = state.current_element_index, state.components
-
-  local function sorter(list)
-    return sorters.sort(list, {
-      current_index = prev_idx,
-      prev_components = prev_components,
-      custom_sort = state.custom_sort,
-    })
-  end
+  local sorter = sorters.new({
+    current_index = state.current_element_index,
+    prev_components = state.components,
+    custom_sort = state.custom_sort,
+  })
 
   local _, current_idx = utils.find(function(component) return component:current() end, components)
 

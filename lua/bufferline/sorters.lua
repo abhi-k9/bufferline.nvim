@@ -37,113 +37,83 @@ local function sort_by_id(a, b)
   return a.id < b.id
 end
 
---- @param buf bufferline.Buffer
-local function get_buf_tabnr(buf)
-  local maxinteger = 1000000000
-  -- If the buffer is visible, then its initial value shouldn't be
-  -- maxed to prevent sorting it to the end of the list.
-  if next(fn.win_findbuf(buf.id)) ~= nil then return 0 end
-  -- We use the max integer as a default tab number for hidden buffers,
-  -- to order them at the end of the buffer list, since they won't be
-  -- found in tab pages.
-  return maxinteger
-end
-
----@type bufferline.Sorter
-local function sort_by_tabpage_number(a, b)
-  local tab_a = api.nvim_tabpage_get_number(a.id)
-  local tab_b = api.nvim_tabpage_get_number(b.id)
-  return tab_a < tab_b
-end
-
----@type bufferline.Sorter
-local function sort_by_tabs(a, b)
-  local buf_a_tabnr = get_buf_tabnr(a)
-  local buf_b_tabnr = get_buf_tabnr(b)
-
-  local tabs = fn.gettabinfo()
-  for _, tab in ipairs(tabs) do
+-- Capture membership once per render, including when groups sort separately.
+local function sort_by_tabs()
+  local ranks = {}
+  for _, tab in ipairs(fn.gettabinfo()) do
     local buffers = fn.tabpagebuflist(tab.tabnr)
     if buffers ~= 0 then
-      for _, buf_id in ipairs(buffers) do
-        if buf_id == a.id then
-          buf_a_tabnr = tab.tabnr
-        elseif buf_id == b.id then
-          buf_b_tabnr = tab.tabnr
-        end
+      -- A buffer displayed in several tabs historically takes the last tab's rank.
+      for _, id in ipairs(buffers) do
+        ranks[id] = tab.tabnr
       end
     end
   end
-
-  return buf_a_tabnr < buf_b_tabnr
-end
-
----@param components bufferline.TabElement[]
----@return bufferline.Sorter
-local sort_by_new_after_existing = function(components)
-  return function(item_a, item_b)
-    if item_a:newly_opened(components) and item_b:previously_opened(components) then
-      return false
-    elseif item_a:previously_opened(components) and item_b:newly_opened(components) then
-      return true
-    end
-    return item_a.id < item_b.id
+  local function rank(id)
+    if ranks[id] == nil then ranks[id] = next(fn.win_findbuf(id)) and 0 or math.huge end
+    return ranks[id]
   end
+  return function(a, b) return rank(a.id) < rank(b.id) end
 end
 
----@param prev_components bufferline.TabElement[]
----@return bufferline.Sorter
-local sort_by_new_after_current = function(prev_components, current_index)
-  return function(item_a, item_b)
-    local a_index = item_a:find_index(prev_components)
-    local a_is_new = item_a:newly_opened(prev_components)
-    local b_index = item_b:find_index(prev_components)
-    local b_is_new = item_b:newly_opened(prev_components)
-    current_index = current_index or 1
-    if not a_is_new and not b_is_new then
-      -- If both buffers are either before or after (inclusive) the current buffer, respect the current order.
-      if (a_index - current_index) * (b_index - current_index) >= 0 then return a_index < b_index end
-      return a_index < current_index
-    elseif not a_is_new and b_is_new then
-      return a_index <= current_index
-    elseif a_is_new and not b_is_new then
-      return current_index < b_index
-    end
-    return item_a.id < item_b.id
+local function previous_indices(components)
+  local indices = {}
+  for index, item in ipairs(components or {}) do
+    indices[item.id] = index
   end
+  return indices
 end
 
---- sorts a list of buffers in place
---- @param elements bufferline.TabElement[]
---- @param opts bufferline.SorterOptions
-function M.sort(elements, opts)
-  opts = opts or {}
-  local sort_by = opts.sort_by or config.options.sort_by
-  -- the user has manually sorted the buffers don't try to re-sort them
-  if opts.custom_sort then return elements end
-  if sort_by == "none" then
-    return elements
-  elseif sort_by == "insert_after_current" then
-    table.sort(elements, sort_by_new_after_current(opts.prev_components, opts.current_index))
+local function comparator(sort_by, opts)
+  if sort_by == "insert_after_current" then
+    local indices = previous_indices(opts.prev_components)
+    local current = opts.current_index or 1
+    return function(a, b)
+      local ai, bi = indices[a.id], indices[b.id]
+      if ai and bi then return ai < bi end
+      if ai then return ai <= current end
+      if bi then return current < bi end
+      return a.id < b.id
+    end
   elseif sort_by == "insert_at_end" then
-    table.sort(elements, sort_by_new_after_existing(opts.prev_components))
-  elseif sort_by == "extension" then
-    table.sort(elements, sort_by_extension)
-  elseif sort_by == "directory" then
-    table.sort(elements, sort_by_directory)
-  elseif sort_by == "relative_directory" then
-    table.sort(elements, sort_by_relative_directory)
-  elseif sort_by == "id" then
-    table.sort(elements, sort_by_id)
+    local indices = previous_indices(opts.prev_components)
+    return function(a, b)
+      local existing_a, existing_b = indices[a.id] ~= nil, indices[b.id] ~= nil
+      if existing_a ~= existing_b then return existing_a end
+      return a.id < b.id
+    end
   elseif sort_by == "tabs" then
-    table.sort(elements, config:is_tabline() and sort_by_tabpage_number or sort_by_tabs)
+    if not config:is_tabline() then return sort_by_tabs() end
+    return function(a, b) return api.nvim_tabpage_get_number(a.id) < api.nvim_tabpage_get_number(b.id) end
+  elseif sort_by == "extension" then
+    return sort_by_extension
+  elseif sort_by == "directory" then
+    return sort_by_directory
+  elseif sort_by == "relative_directory" then
+    return sort_by_relative_directory
+  elseif sort_by == "id" then
+    return sort_by_id
   elseif type(sort_by) == "function" then
-    table.sort(elements, sort_by)
+    return sort_by
   end
-  for index, buf in ipairs(elements) do
-    buf.ordinal = index
-  end
-  return elements
 end
+
+---@param opts bufferline.SorterOptions
+function M.new(opts)
+  local sort_by = opts.sort_by or config.options.sort_by
+  if opts.custom_sort or sort_by == "none" then return function(list) return list end end
+  local compare = comparator(sort_by, opts)
+  return function(elements)
+    if compare then table.sort(elements, compare) end
+    for index, buf in ipairs(elements) do
+      buf.ordinal = index
+    end
+    return elements
+  end
+end
+
+---@param elements bufferline.TabElement[]
+---@param opts bufferline.SorterOptions?
+function M.sort(elements, opts) return M.new(opts or {})(elements) end
 
 return M

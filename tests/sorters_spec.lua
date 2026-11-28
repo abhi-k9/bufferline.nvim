@@ -59,6 +59,21 @@ describe("Sorters - ", function()
     assert.same({ "file1.txt", "file3.txt", "file2.txt" }, buf_names)
   end)
 
+  it("ranks a shared buffer by its last displaying tab and refreshes ranks after tabmove", function()
+    bufferline.setup({ options = { sort_by = "tabs" } })
+    vim.cmd("edit shared.txt")
+    local shared = vim.api.nvim_get_current_buf()
+    vim.cmd("tabnew middle.txt")
+    local middle = vim.api.nvim_get_current_buf()
+    vim.cmd("tab sbuffer " .. shared)
+    local hidden = vim.fn.bufadd("hidden.txt")
+    local elements = { { id = hidden }, { id = shared }, { id = middle } }
+    local function order() return utils.get_ids(sorters.sort(elements)) end
+    assert.same({ middle, shared, hidden }, order())
+    vim.cmd("tabmove 0")
+    assert.same({ shared, middle, hidden }, order())
+  end)
+
   it("should add to the end of the buffer list", function()
     bufferline.setup({
       options = {
