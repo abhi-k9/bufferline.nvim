@@ -17,38 +17,47 @@ local function is_same_path(a, b, depth)
   local b_index = depth <= #b_path and (#b_path - depth) + 1 or 1
   return b_path[b_index] == a_path[a_index]
 end
---- This function marks any duplicate buffers granted
---- the buffer names have changes
+-- A later match may need fewer directories than an earlier one.
+local function mark_match(element, depth, identical)
+  element.prefix_count = math.max(element.prefix_count or 0, depth)
+  if identical then
+    element.duplicated = "element"
+  elseif element.duplicated ~= "element" then
+    element.duplicated = "path"
+  end
+end
+
 ---@param elements bufferline.TabElement[]
 ---@return bufferline.TabElement[]
 function M.mark(elements)
-  local options = config.options
-  local duplicates_across_groups = options.duplicates_across_groups
-  return utils.map(function(current)
-    if current.path == "" then return current end
-    local duplicate = duplicates[current.name]
-    if not duplicate then
-      duplicates[current.name] = { current }
-    else
-      local depth, limit, is_same_buffer = 1, 10, false
-      for _, element in ipairs(duplicate) do
-        if (duplicates_across_groups == false) and (current.group ~= element.group) then return current end
-        local element_depth = 1
-        is_same_buffer = current.path == element.path
-        while is_same_path(current.path, element.path, element_depth) and not is_same_buffer do
-          if element_depth >= limit then break end
-          element_depth = element_depth + 1
-        end
-        if element_depth > depth then depth = element_depth end
-        elements[element.ordinal].prefix_count = element_depth
-        elements[element.ordinal].duplicated = is_same_buffer and "element" or "path"
+  local separate_groups = config.options.duplicates_across_groups == false
+  for _, current in ipairs(elements) do
+    if current.path ~= "" then
+      -- Group IDs are strings. A single bucket also handles ungrouped tabs.
+      local group = separate_groups and current.group or false
+      local names = duplicates[group]
+      if not names then
+        names = {}
+        duplicates[group] = names
       end
-      current.prefix_count = depth
-      current.duplicated = is_same_buffer and "element" or "path"
-      duplicate[#duplicate + 1] = current
+      local matches = names[current.name]
+      if not matches then
+        names[current.name] = { current }
+      else
+        for _, previous in ipairs(matches) do
+          local identical = current.path == previous.path
+          local depth = 1
+          while not identical and depth < 10 and is_same_path(current.path, previous.path, depth) do
+            depth = depth + 1
+          end
+          mark_match(previous, depth, identical)
+          mark_match(current, depth, identical)
+        end
+        matches[#matches + 1] = current
+      end
     end
-    return current
-  end, elements)
+  end
+  return elements
 end
 
 --- @param dir string

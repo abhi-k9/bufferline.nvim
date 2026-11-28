@@ -92,6 +92,40 @@ describe("Duplicate Tests - ", function()
     assert.falsy(result[3].duplicated)
   end)
 
+  it("matches every same-group basename regardless of input order", function()
+    for _, across in ipairs({ false, true }) do
+      config.setup({ options = { duplicates_across_groups = across } })
+      config.apply()
+      for _, order in ipairs({ { 1, 2, 3 }, { 3, 2, 1 }, { 2, 1, 3 } }) do
+        duplicates.reset()
+        local files = {}
+        for i, id in ipairs(order) do
+          files[i] = { path = "/" .. id .. "/index", name = "index", group = id == 1 and "A" or "B", ordinal = i }
+        end
+        duplicates.mark(files)
+        for _, file in ipairs(files) do
+          if across or file.group == "B" then
+            assert.equals("path", file.duplicated)
+            assert.equals(2, file.prefix_count)
+          else
+            assert.is_nil(file.duplicated)
+          end
+        end
+      end
+    end
+  end)
+
+  it("retains the deepest distinguishing prefix after a shallower match", function()
+    config.setup({})
+    config.apply()
+    local files = {}
+    for i, path in ipairs({ "/one/src/index", "/two/src/index", "/three/lib/index" }) do
+      files[i] = { path = path, name = "index", ordinal = i }
+    end
+    duplicates.mark(files)
+    assert.same({ 3, 3, 2 }, { files[1].prefix_count, files[2].prefix_count, files[3].prefix_count })
+  end)
+
   it("should return the correct prefix count", function()
     local result = duplicates.mark({
       {
