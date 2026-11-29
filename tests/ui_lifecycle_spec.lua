@@ -1,8 +1,6 @@
 local line = require("bufferline")
 local api = vim.api
-local function hover(enabled)
-  line.setup({ options = { hover = { enabled = enabled, delay = 1 } } })
-end
+local function hover(enabled) line.setup({ options = { hover = { enabled = enabled, delay = 1 } } }) end
 
 describe("deferred UI lifecycle", function()
   it("releases its hover mappings and ignores a callback queued before disable", function()

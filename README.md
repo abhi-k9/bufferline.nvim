@@ -1,8 +1,9 @@
 > Maintenance fork for abhi-k9/nvim-config. See [FORK.md](FORK.md) for the
-> limited patch scope, public APIs, validation, migration and upstream reconciliation.
+> patch list, public APIs, validation, migration and upstream reconciliation.
+> The fork targets Neovim 0.12 and later.
 > Original upstream documentation and attribution follow.
 
-[![CI](https://github.com/akinsho/bufferline.nvim/actions/workflows/ci.yaml/badge.svg)](https://github.com/akinsho/bufferline.nvim/actions/workflows/ci.yaml)
+[![CI](https://github.com/abhi-k9/bufferline.nvim/actions/workflows/ci.yaml/badge.svg)](https://github.com/abhi-k9/bufferline.nvim/actions/workflows/ci.yaml)
 
 <h1 align="center">
   bufferline.nvim
@@ -28,6 +29,7 @@
   - [Sidebar offsets](#sidebar-offsets)
   - [Numbers](#numbers)
   - [Picking](#picking)
+  - [Compact mode](#compact-mode)
   - [Pinning](#pinning)
   - [Unique names](#unique-names)
   - [Close icons](#close-icons)
@@ -285,6 +287,17 @@ This order can be persisted between sessions (enabled by default).
 #### Picking
 
 ![bufferline pick](https://user-images.githubusercontent.com/22454918/111993296-5bbf5180-8b0e-11eb-9ad9-fcf9619436fd.gif)
+
+Run `:BufferLineSelect` to select buffers in the current scope, including buffers
+clipped by width and buffers in collapsed groups. It uses your configured
+`vim.ui.select` provider.
+
+---
+
+#### Compact mode
+
+Set `options.compact = true` to keep the active filename visible when the
+normal layout is too wide. See `:help bufferline-compact`.
 
 ---
 

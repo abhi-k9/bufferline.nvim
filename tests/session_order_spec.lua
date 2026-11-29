@@ -56,4 +56,22 @@ describe("saved manual order", function()
       restore(a, ids[2])
     end
   end)
+
+  it("reapplies the saved order after scoped buffers are created", function()
+    local first = names[3]
+    api.nvim_buf_delete(ids[3], { force = true })
+    api.nvim_exec_autocmds("SessionLoadPre", {})
+    vim.g[key] = vim.json.encode({ first, names[2], names[1] })
+    api.nvim_exec_autocmds("SessionLoadPost", {})
+    assert.same({ ids[2], ids[1] }, state.custom_sort)
+
+    local restored = vim.fn.bufadd(first)
+    line.restore_order()
+    assert.same({ restored, ids[2], ids[1] }, state.custom_sort)
+    assert.is_false(vim.bo[restored].buflisted)
+    vim.bo[restored].buflisted = true
+    nvim_bufferline()
+    line.go_to(1, true)
+    assert.equals(restored, api.nvim_get_current_buf())
+  end)
 end)

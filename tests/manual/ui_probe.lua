@@ -55,10 +55,27 @@ local function find(name)
   end
 end
 
+local function comes_before(first, second)
+  local positions = {}
+  for index, path in ipairs(names()) do
+    positions[vim.fn.fnamemodify(path, ":t")] = index
+  end
+  return assert(positions[first]) < assert(positions[second])
+end
+
 if phase == "save" then
   local a, hidden = new("alpha.lua"), new("hidden,pin.lua")
+  local z = new("zulu.lua")
   api.nvim_set_current_buf(a)
   pin(hidden)
+  draw()
+  local first, last
+  for index, element in ipairs(line.get_elements().elements) do
+    if element.id == a then first = index end
+    if element.id == z then last = index end
+  end
+  line.move_to(assert(first), assert(last))
+  assert(comes_before("zulu.lua", "alpha.lua"), "manual order was not saved")
   vim.cmd.tabnew()
   local b = new("beta.lua")
   api.nvim_set_current_buf(b)
@@ -67,6 +84,7 @@ if phase == "save" then
   vim.cmd.mksession({ vim.env.BUFFERLINE_PROBE_DIR .. "/session.vim", bang = true })
   groups.remove_element("pinned", { id = hidden })
   pin(b)
+  vim.g.BufferlinePositions = nil
   vim.cmd.mksession({ vim.env.BUFFERLINE_PROBE_DIR .. "/session-b.vim", bang = true })
   return { phase = phase, pins = vim.g.BufferlinePinnedBuffers }
 elseif phase == "restore" then
@@ -82,6 +100,13 @@ elseif phase == "restore" then
       line.is_pinned(assert(find("beta.lua"))) == (filename == "session-b.vim"),
       "stale pin survived session switch"
     )
+    local active_tab = api.nvim_get_current_tabpage()
+    api.nvim_set_current_tabpage(api.nvim_list_tabpages()[1])
+    assert(
+      comes_before("zulu.lua", "alpha.lua") == (filename == "session.vim"),
+      "saved order did not follow the session"
+    )
+    api.nvim_set_current_tabpage(active_tab)
   end
   assert(not vim.bo[hidden].buflisted, "hidden scope buffer became listed")
   api.nvim_set_current_tabpage(api.nvim_list_tabpages()[1])
@@ -198,8 +223,11 @@ function _G.finish_bufferline_ui_probe()
   end
   api.nvim_set_current_tabpage(first_tab)
   assert(names()[1] == api.nvim_buf_get_name(c))
-  draw()
+  local format = draw()
   assert(vim.o.columns == 48 and #names() >= 3, "narrow render lost navigation state")
+  local active_name = vim.fn.fnamemodify(api.nvim_buf_get_name(0), ":t")
+  local rendered = api.nvim_eval_statusline(format, { use_tabline = true }).str
+  assert(active_name ~= "" and rendered:find(active_name, 1, true), "narrow render lost the active filename")
   return {
     phase = phase,
     themes = themes,

@@ -53,6 +53,7 @@
 ---@field public show_duplicate_prefix? boolean
 ---@field public duplicates_across_groups? boolean
 ---@field public enforce_regular_tabs? boolean
+---@field public compact? boolean
 ---@field public always_show_bufferline? boolean
 ---@field public auto_toggle_bufferline? boolean
 ---@field public persist_buffer_sort? boolean
@@ -158,6 +159,7 @@
 ---@field public duplicated bufferline.Duplicate
 ---@field public prefix_count integer
 ---@field public component BufferComponent
+---@field public render_compact? fun(name: string, width: integer): bufferline.Segment[]
 ---@field public group string?
 ---@field public group_fn string
 ---@field public length integer the length of the buffer component
@@ -207,6 +209,7 @@
 ---@field global boolean whether or not the attribute applies to other elements apart from the current one
 ---@field prefix string
 ---@field suffix string
+---@field escape? boolean Escape literal tabline format characters in this segment's text
 ---@field extends number how many positions the attribute extends for
 
 ---@class bufferline.Segment

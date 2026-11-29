@@ -382,9 +382,7 @@ end
 ---@return bufferline.Segment
 local function get_name(ctx)
   local name = utils.truncate_name(ctx.tab.name, get_max_length(ctx))
-  -- escape filenames that contain "%" as this breaks in statusline patterns
-  name = name:gsub("%%", "%%%1")
-  return { text = name, highlight = ctx.current_highlights.buffer }
+  return { text = name, highlight = ctx.current_highlights.buffer, attr = { escape = true } }
 end
 
 ---Create the render function that components need to position their
@@ -431,6 +429,39 @@ local function spacing(opts)
   opts = opts or { when = true }
   if not opts.when then return end
   return { text = constants.padding, highlight = opts.highlight }
+end
+
+local function compact_element(ctx, number, diagnostic, name, width)
+  local element = ctx.tab
+  local hl = ctx.current_highlights
+  local label = utils.truncate_name(name, width)
+  if strwidth(label) > width then label = "." end
+  local remaining = width - strwidth(label)
+  local segments = { tab_click_handler(element.id) }
+  local function append(text, highlight)
+    if #segments > 1 then segments[#segments + 1] = spacing({ when = true, highlight = hl.buffer }) end
+    segments[#segments + 1] = { text = text, highlight = highlight, attr = { escape = true } }
+  end
+  local function add_detail(text, highlight)
+    if not text or text == "" then return end
+    local size = strwidth(text) + 1
+    if size > remaining then return end
+    append(text, highlight)
+    remaining = remaining - size
+  end
+
+  if ctx.is_picking then add_detail(element.letter, hl.pick) end
+  if number then add_detail(tostring(number.text), number.highlight) end
+  append(label, hl.buffer)
+  if element.modified then add_detail(config.options.modified_icon, hl.modified) end
+  if has_text(diagnostic) then
+    local summary = element.diagnostics
+    local severity = summary.level
+    local count = summary.errors[severity] or summary.count
+    local suffix = count < summary.count and "+" or ""
+    add_detail(severity:sub(1, 1):upper() .. count .. suffix, diagnostic.highlight)
+  end
+  return segments
 end
 
 ---@param trunc_icon string
@@ -511,6 +542,9 @@ function M.element(current_state, element)
   -- NOTE: we must count the size of the separators here although we do not
   -- add them yet, since by the time they are added the component will already have rendered
   element.length = get_component_size(filter_invalid({ left, right, unpack(component) }))
+  if config.options.compact and element:current() then
+    element.render_compact = function(name, width) return compact_element(ctx, number_item, diagnostic, name, width) end
+  end
   return element
 end
 
@@ -551,16 +585,18 @@ local function to_tabline_str(component)
     local attr = part.attr
     if attr and attr.global then table.insert(globals, { attr.prefix or "", attr.suffix or "" }) end
     local hl = highlights.hl(part.highlight)
+    local content = part.text or ""
+    if attr and attr.escape then content = content:gsub("%%", "%%%%") end
     table.insert(str, {
       hl,
       ((attr and not attr.global) and attr.prefix or ""),
-      (part.text or ""),
+      content,
       ((attr and not attr.global) and attr.suffix or ""),
     })
   end
   for _, attr in ipairs(globals) do
     table.insert(str, 1, attr[1])
-    table.insert(str, #str + 1, attr[1])
+    table.insert(str, #str + 1, attr[2])
   end
   return table.concat(utils.tbl_flatten(str))
 end
@@ -677,12 +713,28 @@ function M.tabline(items, tab_indicators)
     - tab_close_button_length
 
   local before, current, after = get_sections(items)
-  local segments, marker, visible_components = truncate(before, current, after, available_width, {
-    left_count = 0,
-    right_count = 0,
-    left_element_size = left_element_size,
-    right_element_size = right_element_size,
-  })
+  local segments, marker, visible_components
+  local active = current.items[1]
+  if active and active.render_compact and current.length > available_width then
+    local name = active.name == "" and "[No Name]" or vim.fn.strtrans(active.name)
+    local width = vim.o.columns - custom_area_size - offsets.total_size
+    if width < math.min(strwidth(name), vim.o.columns) then
+      offsets = { left = "", right = "", left_size = 0, right_size = 0 }
+      left_area, right_area = "", ""
+      width = vim.o.columns
+    end
+    local compact = active.render_compact(name, width)
+    active.length = get_component_size(compact)
+    segments, marker, visible_components = { compact }, { left_count = 0, right_count = 0 }, { active }
+    tab_indicator_segments, tab_close_button = {}, {}
+  else
+    segments, marker, visible_components = truncate(before, current, after, available_width, {
+      left_count = 0,
+      right_count = 0,
+      left_element_size = left_element_size,
+      right_element_size = right_element_size,
+    })
+  end
 
   local marker_hl = hl.trunc_marker.hl_group
   local left_marker = get_trunc_marker(left_trunc_icon, marker_hl, marker_hl, marker.left_count)

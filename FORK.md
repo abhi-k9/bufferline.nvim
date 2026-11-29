@@ -7,11 +7,9 @@ authorship, README and GPL-3.0 license are retained. The diagnostic cache and it
 regressions were adapted from abhi-k9/nvim-config. No runtime dependency is added.
 
 The support target is Neovim >= 0.12.0; 0.12.0 and 0.12.6 were tested on Linux.
-This is not a UI redesign or a general feature fork. Pinning, visual ordering,
-commands, click callbacks, theming, icons and diagnostic formatting retain their
-existing contracts. Safe deletion remains the config's responsibility; its shared
-helpers are not moved here. Inherited force-closing group commands remain unchanged
-and must not replace the config's safe-close mappings.
+The fork focuses on changes that serve nvim-config while maintaining upstream
+command, click and theming compatibility. The config owns safe deletion and its
+safe-close mappings.
 
 ## Patch ledger
 
@@ -19,23 +17,26 @@ and must not replace the config's safe-close mappings.
 | --- | --- |
 | Pin persistence | Versioned JSON filename list; validate the complete payload; exact name index; repeated SessionLoadPost; owned autocmd group; stale pins cleared independently of other groups; invalid IDs, unnamed buffers, renames and wipes handled. |
 | Public API | `is_pinned(bufnr)` on bufferline and bufferline.groups, without requiring a redraw. |
-| Staged sessions | `restore_pins()` after a loader recreates hidden buffers. SessionLoadPost alone runs before the config's scope hook. Missing names remain available for this explicit second pass. |
+| Staged sessions | `restore_pins()` and `restore_order()` after a loader recreates hidden buffers. SessionLoadPost runs before the config's scope hook. Missing names remain available for the second pass. |
+| Insertion order | Use the previous rendered position for insert-after-current. Preserve the order of existing buffers across redraws for insert-at-end, following upstream [#1056](https://github.com/akinsho/bufferline.nvim/pull/1056). |
+| Tabpages | Resolve numeric rename targets, display literal percent signs and share one diagnostic snapshot per redraw. |
 | Diagnostics | Opt-in `diagnostics_cache`, default false. Exact severity summaries per namespace/buffer, live enable filters, event invalidation and provider-specific insert snapshots. No diagnostic getter interception. |
+| Compact layout | Opt-in `options.compact` keeps the active filename visible when space runs short. The companion config enables it. |
+| Buffer picker | `:BufferLineSelect` uses `vim.ui.select` to browse the current scope, including clipped buffers and collapsed groups. |
 | Neovim compatibility | Backport [#1051](https://github.com/akinsho/bufferline.nvim/pull/1051), original commit `2ce76b44f9476ccd9b1a53ca932b86bf425dd9b6`, preserving Maria Solano's authorship. `vim.nonnil` when available, `vim.F.if_nil` otherwise. |
 | CI | Read-only push/PR/manual checks; full action SHAs; exact Neovim/formatter/test-dependency revisions; job, process and per-file deadlines. No format commits, pushes, release automation or scheduled stress jobs. |
 
 The invalid-buffer guard proposed in [#963](https://github.com/akinsho/bufferline.nvim/pull/963)
 is covered by the pin implementation. [#1010](https://github.com/akinsho/bufferline.nvim/pull/1010)
 was deliberately not adopted: dropping all diagnostics at 1,024 items violates
-exact-count semantics. The open-PR list was reviewed for compatibility work;
-sort insertion #1056, closing behavior #1015 and other feature changes are outside
-this patch scope. Neovim 0.13/nightly has not been validated. The nonnil branch is
+exact-count semantics. Neovim 0.13/nightly has not been validated. The nonnil branch is
 also covered by an injected API test; the tested 0.12 builds use the fallback.
 
 ## Sessions and migration
 
 See `:help bufferline-pinning`, `:help bufferline.is_pinned()`,
-`:help bufferline.restore_pins()` and `:help bufferline-diagnostics-cache`.
+`:help bufferline.restore_pins()`, `:help bufferline.restore_order()` and
+`:help bufferline-diagnostics-cache`.
 
 - Keep `sessionoptions+=globals` and startup loading before auto-session.
 - Unambiguous single-filename legacy pin data is restored literally. Comma-separated
@@ -44,8 +45,8 @@ See `:help bufferline-pinning`, `:help bufferline.is_pinned()`,
 - Neovim 0.12-generated session files emit SessionLoadPre. Re-save older session
   scripts, or make a custom loader emit that event before restoring globals. A
   script without it and without pin metadata cannot distinguish an inherited global.
-- In nvim-config, call `require('bufferline').restore_pins()` after both scope
-  restoration and its visibility reconciliation. This does not create or list buffers.
+- The nvim-config post-restore hook calls `restore_pins()` and `restore_order()`
+  after scope restoration and visibility reconciliation.
 - Replace the guarded config boundary's private query with `is_pinned(bufnr)`;
   retain its snapshot validation, deduplication, visibility checks and safe deletion.
 - Map `ui.bufferline_diagnostic_cache` to `options.diagnostics_cache`; remove
@@ -119,9 +120,8 @@ plugin startup are not newly verified here. The UI probe uses actual scope/theme
 plugins and config callbacks, but models Neo-tree by its window/filetype boundary and
 sources native sessions through the config hooks. It does not bootstrap the full Lazy
 plugin set. CoC delegation is tested with its API stub, not a running CoC service.
-At 48 columns with multiple tabs/diagnostic labels, buffer labels may be clipped out;
-the probe verifies retained navigation state, not a new compact layout. Superscript
-numbers still precede pinned sorting and can differ from positional navigation.
+The probe checks the active filename and navigation at 48 columns with the
+companion config's compact mode enabled.
 Embedded UI checks do not establish manual visual acceptance in a real terminal.
 
 ## Upstream reconciliation

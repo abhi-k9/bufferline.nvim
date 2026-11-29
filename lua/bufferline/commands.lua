@@ -19,8 +19,8 @@ local api = vim.api
 --- open the current element
 ---@param id number
 local function open_element(id)
-  if config:is_tabline() and api.nvim_tabpage_is_valid(id) then
-    api.nvim_set_current_tabpage(id)
+  if config:is_tabline() then
+    if api.nvim_tabpage_is_valid(id) then api.nvim_set_current_tabpage(id) end
   elseif api.nvim_buf_is_valid(id) then
     api.nvim_set_current_buf(id)
   end
@@ -104,6 +104,39 @@ function M.exec(index, func)
 end
 
 function M.pick() pick.choose_then(open_element) end
+
+function M.select()
+  local tab_mode = config:is_tabline()
+  local items, counts = {}, {}
+  for _, component in ipairs(state.__components) do
+    local element = component:as_element()
+    if element then
+      items[#items + 1] = element
+      counts[element.name] = (counts[element.name] or 0) + 1
+    end
+  end
+  if #items == 0 then return end
+  vim.ui.select(items, {
+    prompt = tab_mode and "Select tabpage" or "Select buffer",
+    kind = tab_mode and "bufferline_tabpage" or "bufferline_buffer",
+    format_item = function(item)
+      local label = item.name
+      if counts[item.name] > 1 then
+        if tab_mode and api.nvim_tabpage_is_valid(item.id) then
+          label = label .. " [tab " .. api.nvim_tabpage_get_number(item.id) .. "]"
+        end
+        local directory = item.path ~= "" and vim.fn.fnamemodify(item.path, ":~:.:h")
+        if directory then label = label .. " — " .. directory end
+      end
+      if not tab_mode and groups.is_pinned(item.id) then label = label .. " [pinned]" end
+      if item.modified then label = label .. " [modified]" end
+      return label
+    end,
+  }, function(item)
+    if not item or tab_mode ~= config:is_tabline() then return end
+    if tab_mode or (api.nvim_buf_is_valid(item.id) and vim.bo[item.id].buflisted) then open_element(item.id) end
+  end)
+end
 
 function M.close_with_pick()
   pick.choose_then(function(id) handle_close(id) end)

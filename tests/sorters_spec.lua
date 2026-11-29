@@ -117,4 +117,42 @@ describe("Sorters - ", function()
     assert.is_truthy(comp)
     assert.is_true(comp.name:match("g.txt") ~= nil)
   end)
+
+  it("inserts after the rendered current position when a later buffer is pinned", function()
+    bufferline.setup({ options = { sort_by = "insert_after_current" } })
+    for _, name in ipairs({ "a", "b", "c", "d" }) do
+      vim.cmd.edit(name)
+    end
+    local pinned = vim.api.nvim_get_current_buf()
+    bufferline.groups.add_element("pinned", { id = pinned })
+    vim.cmd.buffer(vim.fn.bufnr("b"))
+    nvim_bufferline()
+    assert.equals(3, state.current_element_index)
+    vim.cmd.edit("new")
+    nvim_bufferline()
+    local names = vim.tbl_map(function(item) return item.name end, bufferline.get_elements().elements)
+    assert.same({ "d", "a", "b", "new", "c" }, names)
+  end)
+
+  it("keeps a newly revealed lower-numbered buffer at the end on repeated redraws", function()
+    vim.cmd.edit("a")
+    local first = vim.api.nvim_get_current_buf()
+    local show_first = false
+    bufferline.setup({
+      options = {
+        sort_by = "insert_at_end",
+        custom_filter = function(id) return show_first or id ~= first end,
+      },
+    })
+    vim.cmd.edit("b")
+    vim.cmd.edit("c")
+    local function order()
+      nvim_bufferline()
+      return vim.tbl_map(function(item) return item.name end, bufferline.get_elements().elements)
+    end
+    assert.same({ "b", "c" }, order())
+    show_first = true
+    assert.same({ "b", "c", "a" }, order())
+    assert.same({ "b", "c", "a" }, order())
+  end)
 end)

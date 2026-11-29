@@ -32,15 +32,17 @@ local function render(tabpage, is_active, style, highlights)
     {
       highlight = hl,
       text = name,
-      attr = { prefix = tab_click_component(tabpage.tabnr) },
+      attr = { prefix = tab_click_component(tabpage.tabnr), escape = true },
     },
     { highlight = separator_hl, text = chars[char_order[2]] },
   }
 end
 
 function M.rename_tab(tabnr, name)
-  if name == "" then name = tostring(tabnr) end
-  api.nvim_tabpage_set_var(0, "name", name)
+  local tab = tabnr == 0 and api.nvim_get_current_tabpage() or api.nvim_list_tabpages()[tabnr]
+  if not tab then return utils.notify("No tabpage numbered " .. tabnr, "warn") end
+  if name == "" then name = tostring(api.nvim_tabpage_get_number(tab)) end
+  api.nvim_tabpage_set_var(tab, "name", name)
   ui.refresh()
 end
 
@@ -101,18 +103,16 @@ end
 ---@return number[]
 local function get_tab_buffers(tab_num) return vim.tbl_map(api.nvim_win_get_buf, api.nvim_tabpage_list_wins(tab_num)) end
 
-local function get_diagnostics(buffers, options)
-  local all_diagnostics = diagnostics.get(options)
-  local buffer_diagnostics = {}
-  local included_paths = {}
-  for buffer, item in pairs(all_diagnostics) do
-    local path = get_buffer_name(buffer)
-    if vim.tbl_contains(buffers, buffer) and not vim.tbl_contains(included_paths, path) then
-      table.insert(included_paths, path)
-      table.insert(buffer_diagnostics, item)
+local function get_diagnostics(buffers, all_diagnostics)
+  local seen, summaries = {}, {}
+  for _, buffer in ipairs(buffers) do
+    local item = all_diagnostics[buffer]
+    if not seen[buffer] and item and item.count > 0 then
+      seen[buffer] = true
+      summaries[#summaries + 1] = item
     end
   end
-  return diagnostics.combine(buffer_diagnostics)
+  return diagnostics.combine(summaries)
 end
 
 ---@param state bufferline.State
@@ -128,6 +128,7 @@ function M.get_components(state)
   duplicates.reset()
 
   local filter = options.custom_filter
+  local all_diagnostics = diagnostics.get(options)
 
   for i, tab_num in ipairs(tabs) do
     local active_buf = get_active_buf_for_tab(tab_num)
@@ -140,14 +141,16 @@ function M.get_components(state)
       buffer = active_buf
     end
     local path = get_buffer_name(buffer)
+    local name = vim.t[tab_num].name
     local tab = Tabpage:new({
+      name = type(name) == "string" and name or nil,
       path = path,
       buf = buffer,
       buffers = buffers,
       id = tab_num,
       ordinal = i,
       number_ordinal = i,
-      diagnostics = get_diagnostics(buffers, options),
+      diagnostics = get_diagnostics(buffers, all_diagnostics),
       name_formatter = options.name_formatter,
       hidden = false,
       focusable = true,

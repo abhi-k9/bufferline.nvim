@@ -104,7 +104,7 @@ local function get_modified_state(buffers)
 end
 
 function Tabpage:new(tab)
-  tab.name = fn.fnamemodify(tab.path, ":t")
+  tab.name = tab.name or fn.fnamemodify(tab.path, ":t")
   assert(tab.buf, fmt("A tab must a have a buffer: %s", vim.inspect(tab)))
   tab.modifiable = vim.bo[tab.buf].modifiable
   tab.modified = get_modified_state(tab.buffers)

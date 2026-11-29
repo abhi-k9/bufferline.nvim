@@ -159,6 +159,7 @@ The available configuration are:
             -- [focused and unfocused]. eg: { '|', '|' }
             separator_style = "slant" | "slope" | "thick" | "thin" | { 'any', 'any' },
             enforce_regular_tabs = false | true,
+            compact = false | true,
             always_show_bufferline = true | false,
             auto_toggle_bufferline = true | false,
             hover = {
@@ -263,6 +264,9 @@ e.g.
 
 - Rename the current tab: `BufferLineTabRename Code`
 - Rename a tab based on it's `tabnr`: `BufferLineTabRename 1 Code`
+
+These labels appear in tab indicators and in tabs mode. In tabs mode a
+`name_formatter` can format the label further.
 
 ==============================================================================
 NUMBERS                                                    *bufferline-numbers*
@@ -486,6 +490,13 @@ purpose; opening a file alone does not automatically pin it. A pin edit or
 buffer rename/wipe records the current live pins. Call this hook before user
 interaction, because it replaces current pin memberships with saved ones.
 
+                                                       *bufferline.restore_order()*
+`require('bufferline').restore_order()` re-applies the saved manual buffer order
+when `persist_buffer_sort` is enabled. Bufferline calls it on SessionLoadPost.
+Loaders that recreate scoped buffers later should also call it after restoring
+their visibility, before user interaction. Both restore functions resolve
+existing buffers by exact name.
+
 Pinned buffers are essentially a builtin group that positions the assigned
 elements. The icons and highlights for pinned buffers can be changed similarly
 to other groups e.g.
@@ -515,6 +526,17 @@ the tab size and all tabs will be the same length
 
 NOTE: when this option is set to `true`. It will disable the ability to
 deduplicate buffers.
+
+==============================================================================
+COMPACT MODE                                            *bufferline-compact*
+
+Set `options.compact = true` to prioritize the active filename when the normal
+layout cannot fit the active item. In this layout only the active item is
+drawn. Numbers, the modified marker and a short diagnostic summary appear
+when space permits. A diagnostic label such as E2+ means two errors plus
+diagnostics of a lower severity. Sidebar offsets and custom areas yield when
+the filename needs their space. Navigation positions are based on the same
+buffer order at any width. The default is false.
 
 ==============================================================================
 SORTING					               *bufferline-sorting*
@@ -702,6 +724,7 @@ to a key, e.g. >vim
 
     nnoremap <silent> gb :BufferLinePick<CR>
 <
+
 then pick a buffer by typing the character for that specific buffer that
 appears
 
@@ -713,6 +736,13 @@ this can also be mapped to something like
 >vim
   nnoremap <silent> gD :BufferLinePickClose<CR>
 >
+
+                                                      *:BufferLineSelect*
+`:BufferLineSelect` opens the configured |vim.ui.select()| picker. It lists
+buffers in the current scope, including buffers clipped by width and buffers
+in collapsed groups. In tabs mode it lists tabpages. Duplicate labels include
+directory names when available, and pinned and modified buffers are marked.
+Lua callers can use `require('bufferline').select()`.
 
 You can configure the characters used for selecting buffers using the 
 `pick.alphabet` option. By default, both uppercase and lowercase 

@@ -78,8 +78,9 @@ local function comparator(sort_by, opts)
   elseif sort_by == "insert_at_end" then
     local indices = previous_indices(opts.prev_components)
     return function(a, b)
-      local existing_a, existing_b = indices[a.id] ~= nil, indices[b.id] ~= nil
-      if existing_a ~= existing_b then return existing_a end
+      local ai, bi = indices[a.id], indices[b.id]
+      if ai and bi then return ai < bi end
+      if ai or bi then return ai ~= nil end
       return a.id < b.id
     end
   elseif sort_by == "tabs" then
@@ -101,7 +102,9 @@ end
 ---@param opts bufferline.SorterOptions
 function M.new(opts)
   local sort_by = opts.sort_by or config.options.sort_by
-  if opts.custom_sort or sort_by == "none" then return function(list) return list end end
+  if opts.custom_sort or sort_by == "none" then
+    return function(list) return list end
+  end
   local compare = comparator(sort_by, opts)
   return function(elements)
     if compare then table.sort(elements, compare) end

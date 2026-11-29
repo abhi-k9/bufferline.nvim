@@ -65,12 +65,11 @@ local function bufferline()
     custom_sort = state.custom_sort,
   })
 
-  local _, current_idx = utils.find(function(component) return component:current() end, components)
-
-  state.set({ current_element_index = current_idx })
   components = not is_tabline and groups.render(components, sorter) or sorter(components)
   -- Number labels and absolute jumps share the same focusable, unclipped list.
   state.set({ components = components })
+  local _, current_idx = utils.find(function(component) return component:current() end, state.components)
+  state.current_element_index = current_idx
   for position, element in ipairs(state.components) do
     element.jump_position = position
     ui.element(state, element)
@@ -87,6 +86,20 @@ local function bufferline()
     right_offset_size = tabline.right_offset_size,
   })
   return tabline.str, tabline.segments
+end
+
+--- Reapply the saved order after a session loader has created its buffers.
+function M.restore_order()
+  if not config.options.persist_buffer_sort then return end
+  local ids = utils.restore_positions()
+  state.custom_sort = ids and #ids > 0 and ids or nil
+  ui.refresh()
+end
+
+--- Open an element using the user's vim.ui.select provider.
+function M.select()
+  bufferline()
+  commands.select()
 end
 
 --- If the item count has changed and the next tabline status is different then update it
@@ -125,12 +138,8 @@ local function setup_autocommands(conf)
       })
     end
     api.nvim_create_autocmd("SessionLoadPost", {
-      pattern = "*",
       group = BUFFERLINE_GROUP,
-      callback = function()
-        local ids = utils.restore_positions()
-        state.custom_sort = ids and #ids > 0 and ids or nil
-      end,
+      callback = M.restore_order,
     })
   end
   if not options.always_show_bufferline then
@@ -172,6 +181,7 @@ local function command(name, cmd, opts) api.nvim_create_user_command(name, cmd, 
 
 local function setup_commands()
   command("BufferLinePick", function() M.pick() end)
+  command("BufferLineSelect", function() M.select() end)
   command("BufferLinePickClose", function() M.close_with_pick() end)
   command("BufferLineCycleNext", function() M.cycle(1) end)
   command("BufferLineCyclePrev", function() M.cycle(-1) end)

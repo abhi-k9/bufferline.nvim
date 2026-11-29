@@ -660,6 +660,7 @@ local function get_defaults()
     show_duplicate_prefix = true,
     duplicates_across_groups = true,
     enforce_regular_tabs = false,
+    compact = false,
     always_show_bufferline = true,
     auto_toggle_bufferline = true,
     persist_buffer_sort = true,
