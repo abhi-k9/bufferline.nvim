@@ -1,4 +1,4 @@
-*bufferline.nvim*   For Neovim version 0.5+   Last change: 2021 August 20
+*bufferline.nvim*   For Neovim 0.12+
 
 A snazzy bufferline for neovim written in lua
 
@@ -18,6 +18,8 @@ Tabpages...............................: |bufferline-tabpages|
 Numbers................................: |bufferline-numbers|
 LSP Diagnostics........................: |bufferline-diagnostics|
 Groups.................................: |bufferline-groups|
+Pinning and sessions...................: |bufferline-pinning|
+Compact mode...........................: |bufferline-compact|
 Sorting................................: |bufferline-sorting|
 Filtering..............................: |bufferline-filtering|
 Commands...............................: |bufferline-commands|
@@ -45,24 +47,28 @@ all of it's functionality though.
 ==============================================================================
 USAGE						        *bufferline-usage*
 
-You are *strongly* advised to use `termguicolors` for this plugin,
-especially if you are using a colorscheme that uses gui colour values. However
-this plugin also works with cterm terminal colours. When `termguicolors` is
-enabled, it reads the hex `gui` colour values of various highlight groups.
-Otherwise it expects the user to explicitly specify colour numbers (most modern
-terminals allow 256 colour values). Please be aware that if you choose to use
-this option it will be *your* responsibility to make the colours work to your
-liking. Please do not open an issue if you are unable to do so, as you use
-this option entirely at your discretion. >vim
+After installing abhi-k9/bufferline.nvim, call setup in init.lua. >lua
 
-    set termguicolors
-    " In your init.vim or init.lua
-    lua require"bufferline".setup()
+    vim.opt.termguicolors = true
+    require("bufferline").setup()
 <
+With lazy.nvim, setting `opts = {}` in the plugin spec calls setup for you.
+'termguicolors' lets Bufferline derive colors from your colorscheme's GUI
+highlights. For cterm colors, supply explicit color numbers.
+
+Open two files with |:edit| and use |:BufferLineCyclePrev| to switch back.
+Use |:BufferLineSelect| to choose a file by name. To display Neovim tabpages
+instead, see |bufferline-tabpages|.
+
 ==============================================================================
 CONFIGURATION					     *bufferline-configuration*
 
-The available configuration are:
+Pass overrides in the `options` table. This example enables compact mode. >lua
+
+    require("bufferline").setup({ options = { compact = true } })
+<
+The reference below uses | to separate alternative values. Choose one value
+for each option you want to set. Omitted options keep their defaults.
 >lua
     local bufferline = require('bufferline')
     bufferline.setup {
@@ -256,7 +262,7 @@ has a lot of the same features/styling but not all. A few things to note are
 * Sorting doesn't work yet as that needs to be thought through.
 * Grouping doesn't work yet as that also needs to be thought through.
 
-`BufferLineTabRename`
+:BufferLineTabRename [tabnr] {name}                     *:BufferLineTabRename*
 
 Tabs can be renamed using the `BufferLineTabRename` command:
 
@@ -271,12 +277,8 @@ These labels appear in tab indicators and in tabs mode. In tabs mode a
 ==============================================================================
 NUMBERS                                                    *bufferline-numbers*
 
-You can prefix buffer names with either the `ordinal` or `buffer id`, using
-the `numbers` option. Currently this can be specified as either a string of
-`buffer_id` | `ordinal` or a function This function allows maximum flexibility
-in determining the appearance of this section.
-
-It is passed a table with the following keys:
+Set `options.numbers` to "none" (default), "buffer_id", "ordinal", "both",
+or a function returning a label. The function receives these fields:
   * `raise` - a helper function to convert the passed number to superscript e.g. `raise(id)`.
   * `lower` - a helper function to convert the passed number to subscript e.g. `lower(id)`.
   * `ordinal` - The buffer ordinal number before grouping and sorting.
@@ -307,12 +309,10 @@ It is passed a table with the following keys:
 ==============================================================================
 LSP DIAGNOSTICS                                         *bufferline-diagnostics*
 
-By setting `diagnostics = "nvim_lsp" | "coc"` you will get an indicator in the
-bufferline for a given tab if it has any errors This will allow you to
-tell at a glance if a particular buffer has errors. Currently only the
-native neovim lsp is supported, mainly because it has the easiest API for
-fetching all errors for all buffers (with an attached lsp client) This
-feature is _WIP_ so beware and report any issues if you find any.
+Set `options.diagnostics` to "nvim_lsp" to show diagnostics from
+|vim.diagnostic|, or "coc" to use coc.nvim. The default is false.
+In buffer mode each entry summarizes its buffer's diagnostics. In tabs mode
+each entry combines diagnostics for the buffers shown in that tabpage.
 
                                               *bufferline-diagnostics-cache*
 With `diagnostics = "nvim_lsp"`, set `diagnostics_cache = true` to reuse exact
@@ -337,8 +337,7 @@ a custom function in your setup.
 >lua
     -- rest of config ...
 
-    --- count is an integer representing total count of errors
-    --- level is a string "error" | "warning"
+    -- count includes every severity. level is the highest severity present.
     --- this should return a string
     --- Don't get too fancy as this function will be executed a lot
     diagnostics_indicator = function(count, level)
@@ -433,22 +432,19 @@ built-in so you can achieve the order above using
 ==============================================================================
 GROUP COMMANDS                                     *bufferline-group-commands*
 
-Grouped buffers can also be interacted with using a few commands namely
-* `:BufferLineGroupClose` <tab> - which will close all buffers in this group
-* `:BufferLineGroupToggle` <tab> - which will hide or show a group
+Use tab completion to choose a group name.
 
-Other group related functionality can be implemented using the
-`require('bufferline').group_action` API.
+:BufferLineGroupToggle {group}                        *:BufferLineGroupToggle*
+        Collapse or expand the group.
+:BufferLineGroupClose {group}                          *:BufferLineGroupClose*
+        Force-delete the group's buffers, including any unsaved changes.
 
-e.g.
->lua
-    function _G.__group_open()
-        require('bufferline').group_action(<GROUP_NAME>, function(buf)
-            vim.cmd('vsplit '..buf.path)
-        end)
-    end
+The callback receives a buffer ID for each member of the group. >lua
+
+    require("bufferline").groups.action("pinned", function(member)
+        print(vim.api.nvim_buf_get_name(member.id))
+    end)
 <
-
 ==============================================================================
 PINNING BUFFERS                                           *bufferline-pinning*
 
@@ -541,17 +537,10 @@ buffer order at any width. The default is false.
 ==============================================================================
 SORTING					               *bufferline-sorting*
 
-Bufferline allows you to sort the visible buffers by `extension` or `directory`: >vim
-
-    " Using vim commands
-    :BufferLineSortByExtension
-    :BufferLineSortByDirectory
-    :BufferLineSortByTabs
-
-    -- Or using lua functions
-    :lua require'bufferline'.sort_by('extension')`
-    :lua require'bufferline'.sort_by('directory')`
-    :lua require'bufferline'.sort_by('tabs')`
+To sort once, run |:BufferLineSortByExtension|, |:BufferLineSortByDirectory|,
+|:BufferLineSortByRelativeDirectory| or |:BufferLineSortByTabs|. The Lua
+equivalent takes a sort name, e.g. `require("bufferline").sort_by("extension")`.
+Set `options.sort_by` to choose an ordering at startup.
 
 By default bufferline will sort by buffer number which is an integer value
 provided by vim to identify a buffer that increases as new buffers are opened
@@ -629,41 +618,56 @@ For example: >lua
 ==============================================================================
 COMMANDS                                               *bufferline-commands*
 
-Bufferline includes a few commands to allow deleting buffers. These commands
-are:
+Commands are available after setup. In buffer mode, cycling and numeric jumps
+follow the sorted, grouped line. They skip collapsed groups and include
+entries clipped by the window width.
 
-* `BufferLineCloseRight` - close all visible buffers to the right of the
-  current buffer
-* `BufferLineCloseLeft` - close all visible buffers to the left of the current
-  buffer
-* `BufferLineCloseOthers` - close all other visible buffers
+:BufferLineCycleNext                                    *:BufferLineCycleNext*
+:BufferLineCyclePrev                                    *:BufferLineCyclePrev*
+        Switch to the next or previous entry, wrapping at the ends.
+:BufferLineGoToBuffer {position}                       *:BufferLineGoToBuffer*
+        Jump to a one-based position. Use -1 for the last entry. To display
+        matching labels, see |bufferline-mappings|.
+:BufferLinePick                                              *:BufferLinePick*
+:BufferLinePickClose                                    *:BufferLinePickClose*
+        Type a letter shown on the line to open or close its entry.
+        For a picker that includes collapsed groups, see |:BufferLineSelect|.
 
-These commands apply the configured `close_command` to each of the corresponding buffers.
+:BufferLineMoveNext                                      *:BufferLineMoveNext*
+:BufferLineMovePrev                                      *:BufferLineMovePrev*
+        Move the current entry one position forward or backward.
+:BufferLineTogglePin                                    *:BufferLineTogglePin*
+        Pin or unpin the current buffer. See |bufferline-pinning|.
+:BufferLineSortByExtension                        *:BufferLineSortByExtension*
+:BufferLineSortByDirectory                        *:BufferLineSortByDirectory*
+:BufferLineSortByRelativeDirectory        *:BufferLineSortByRelativeDirectory*
+:BufferLineSortByTabs                                  *:BufferLineSortByTabs*
+        Reorder entries using the named sort. See |bufferline-sorting|.
+
+:BufferLineCloseLeft                                    *:BufferLineCloseLeft*
+:BufferLineCloseRight                                  *:BufferLineCloseRight*
+:BufferLineCloseOthers                                *:BufferLineCloseOthers*
+        Close entries to the left, to the right, or on both sides of the
+        current entry. This includes off-screen entries in expanded groups.
+        In buffer mode each target is passed to `close_command`, which
+        defaults to "bdelete! %d" and discards unsaved changes. In tabs mode
+        these commands close tabpages.
+
+See |bufferline-group-commands| for group actions and |:BufferLineTabRename|
+for tabpage labels.
 
 ==============================================================================
 CUSTOM-FUNCTIONS                                     *bufferline-functions*
 
-A user can also execute arbitrary functions against a buffer using the
-`exec` function. For example
+Use `require("bufferline").exec(index, callback)` to act on an entry by its
+one-based position in the viewport. The callback receives the entry and the
+list of visible entries. If the index is outside that list, the call returns
+without invoking the callback. To print the fourth visible entry's path: >lua
 
->lua
-    require('bufferline').exec(
-        4, -- the forth visible buffer from the left
-        user_function -- an arbitrary user function which gets passed the buffer
-    )
-
-    -- e.g.
-    function _G.bdel(num)
-        require('bufferline').exec(num, function(buf, visible_buffers)
-            vim.cmd('bdelete '..buf.id)
-        end)
-    end
-
-    vim.cmd [[
-        command -count Bdel <Cmd>lua _G.bdel(<count>)<CR>
-    ]]
-
-
+    require("bufferline").exec(4, function(entry)
+        print(entry.path)
+    end)
+<
 ==============================================================================
 SIDEBAR OFFSET                                           *bufferline-offset*
 
@@ -735,7 +739,7 @@ appear but on selecting a buffer it will be closed.
 this can also be mapped to something like
 >vim
   nnoremap <silent> gD :BufferLinePickClose<CR>
->
+<
 
                                                       *:BufferLineSelect*
 `:BufferLineSelect` opens the configured |vim.ui.select()| picker. It lists
@@ -784,7 +788,7 @@ please for example you can use another plugin such as `bufdelete.nvim`
 (https://github.com/famiu/bufdelete.nvim) to handle closing the buffer using
 the `close_command`.
 >lua
-    left_mouse_command = function(bufnum)
+    close_command = function(bufnum)
         require('bufdelete').bufdelete(bufnum, true)
     end
 <
@@ -826,8 +830,8 @@ This can then be mapped using
 If you'd rather map these yourself, use:
 
 >vim
-    nnoremap mymap :lua require"bufferline".go_to(num)<CR>
-
+    nnoremap <silent> <leader>1 <Cmd>lua require("bufferline").go_to(1)<CR>
+<
 The Lua API go_to(number) uses viewport-relative positions. Pass true as the
 second argument for the full order used by BufferLineGoToBuffer.
 

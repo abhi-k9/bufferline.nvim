@@ -224,11 +224,11 @@
 ---@field add fun(self: bufferline.Section, item: bufferline.Component)
 
 ---@class bufferline.State
----@field components bufferline.Component[]?
+---@field components bufferline.Component[]? Focusable entries in jump order, before width clipping
 ---@field current_element_index number?
 ---@field is_picking boolean?
----@field visible_components bufferline.Component[]?
----@field __components bufferline.Component[]?
+---@field visible_components bufferline.Component[]? Focusable entries that fit in the rendered line
+---@field __components bufferline.Component[]? Full grouped list, including group markers and collapsed entries
 ---@field custom_sort number[]?
 ---@field left_offset_size number?
 ---@field right_offset_size number?

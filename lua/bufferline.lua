@@ -57,8 +57,8 @@ local function bufferline()
   local is_tabline = config:is_tabline()
   local components = is_tabline and tabpages.get_components(state) or buffers.get_components(state)
 
-  -- NOTE: keep track of the previous state so it can be used for sorting
-  -- specifically to position newly opened buffers next to the buffer that was previously open
+  -- Insertion-based ordering needs the previous render to place newly opened buffers.
+  -- Capture that order before state.set publishes the new one.
   local sorter = sorters.new({
     current_index = state.current_element_index,
     prev_components = state.components,
@@ -77,11 +77,9 @@ local function bufferline()
   local tabline = ui.tabline(components, tabpages.get())
 
   state.set({
-    --- store the full unfiltered lists
     __components = components,
-    --- Store copies without focusable/hidden elements
     visible_components = tabline.visible_components,
-    --- size data stored for use elsewhere e.g. hover positioning
+    -- Hover positions are measured from the edges of the tabline.
     left_offset_size = tabline.left_offset_size,
     right_offset_size = tabline.right_offset_size,
   })
@@ -98,6 +96,7 @@ end
 
 --- Open an element using the user's vim.ui.select provider.
 function M.select()
+  -- A scope or group may have changed since Neovim last drew the tabline.
   bufferline()
   commands.select()
 end

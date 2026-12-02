@@ -95,9 +95,9 @@ local function handle_click(id, _, button)
   if id then handle_user_command(options[cmds[button]], id) end
 end
 
----Execute an arbitrary user function on a visible by it's position buffer
+---Call func with the entry at a one-based viewport position and the visible list.
 ---@param index number
----@param func fun(num: number, table?)
+---@param func fun(element: bufferline.Component, visible: bufferline.Component[])
 function M.exec(index, func)
   local target = state.visible_components[index]
   if target and type(func) == "function" then func(target, state.visible_components) end
@@ -133,6 +133,7 @@ function M.select()
       return label
     end,
   }, function(item)
+    -- The picker can stay open while the target disappears or setup changes mode.
     if not item or tab_mode ~= config:is_tabline() then return end
     if tab_mode or (api.nvim_buf_is_valid(item.id) and vim.bo[item.id].buflisted) then open_element(item.id) end
   end)
@@ -155,11 +156,10 @@ function M.unpin_and_close(id)
   end)
 end
 
---- Open a element based on it's visible position in the list
---- unless absolute is specified in which case this will open it based on it place in the full list
---- this is significantly less helpful if you have a lot of elements open
----@param num number | string
----@param absolute boolean? whether or not to use the elements absolute position or visible positions
+---Jump by viewport position, or by full jump order when absolute is true.
+---A missing position (including -1) selects the last entry in that list.
+---@param num number|string
+---@param absolute boolean?
 function M.go_to(num, absolute)
   num = type(num) == "string" and tonumber(num) or num
   local list = absolute and state.components or state.visible_components

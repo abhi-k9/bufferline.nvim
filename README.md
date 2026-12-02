@@ -1,7 +1,7 @@
 > Maintenance fork for abhi-k9/nvim-config. See [FORK.md](FORK.md) for the
 > patch list, public APIs, validation, migration and upstream reconciliation.
 > The fork targets Neovim 0.12 and later.
-> Original upstream documentation and attribution follow.
+> Based on [akinsho/bufferline.nvim](https://github.com/akinsho/bufferline.nvim).
 
 [![CI](https://github.com/abhi-k9/bufferline.nvim/actions/workflows/ci.yaml/badge.svg)](https://github.com/abhi-k9/bufferline.nvim/actions/workflows/ci.yaml)
 
@@ -45,62 +45,90 @@ It was inspired by a screenshot of DOOM Emacs using [centaur tabs](https://githu
 
 ## Requirements
 
-- Neovim 0.8+
-- A patched font (see [nerd fonts](https://github.com/ryanoasis/nerd-fonts))
-- A colorscheme (either your custom highlight or a maintained one somewhere)
+- Neovim 0.12 or later.
+- For filetype icons, install `nvim-tree/nvim-web-devicons` and use a [Nerd Font](https://github.com/ryanoasis/nerd-fonts). Filetype icons are optional.
 
 ## Installation
 
-It is advised that you specify either the latest tag or a specific tag and bump them manually if you'd prefer to inspect changes before updating.
-If you'd like to use an older version of the plugin compatible with nvim-0.6.1 and below please change your tag to `tag = "v1.*"`
-
-**Lua**
+With **lazy.nvim**, add this entry to your plugin specs. Lazy passes `opts` to
+`require("bufferline").setup()` when it loads the plugin.
 
 ```lua
--- using packer.nvim
-use {'akinsho/bufferline.nvim', tag = "*", requires = 'nvim-tree/nvim-web-devicons'}
-
--- using lazy.nvim
-{'akinsho/bufferline.nvim', version = "*", dependencies = 'nvim-tree/nvim-web-devicons'}
+{
+  "abhi-k9/bufferline.nvim",
+  branch = "main",
+  dependencies = { "nvim-tree/nvim-web-devicons" }, -- optional filetype icons
+  init = function() vim.opt.termguicolors = true end,
+  opts = {},
+}
 ```
 
-**Vimscript**
+With **packer.nvim**, declare the fork in your startup function.
+
+```lua
+use {
+  "abhi-k9/bufferline.nvim",
+  branch = "main",
+  requires = "nvim-tree/nvim-web-devicons",
+  config = function()
+    vim.opt.termguicolors = true
+    require("bufferline").setup()
+  end,
+}
+```
+
+With **vim-plug**, put these lines between your existing `plug#begin()` and
+`plug#end()` calls, then run `:PlugInstall`.
 
 ```vim
-Plug 'nvim-tree/nvim-web-devicons' " Recommended (for coloured icons)
-" Plug 'ryanoasis/vim-devicons' Icons without colours
-Plug 'akinsho/bufferline.nvim', { 'tag': '*' }
+Plug 'nvim-tree/nvim-web-devicons'
+Plug 'abhi-k9/bufferline.nvim', { 'branch': 'main' }
+```
+
+After `plug#end()`, enable colors from your colorscheme and initialize the plugin.
+
+```vim
+set termguicolors
+lua require("bufferline").setup()
 ```
 
 ## Usage
 
-See the docs for details `:h bufferline.nvim`
+Open two files in the same Neovim instance, for example with `:edit first.lua`
+and `:edit second.lua`. Each listed buffer gets an entry in the tabline.
 
-You need to be using `termguicolors` for this plugin to work, as it reads the hex `gui` color values
-of various highlight groups.
+| To do this | Run |
+| --- | --- |
+| Switch to the previous or next buffer in line order | `:BufferLineCyclePrev` or `:BufferLineCycleNext` |
+| Jump to the first or last position in that order | `:BufferLineGoToBuffer 1` or `:BufferLineGoToBuffer -1` |
+| Choose by name, including entries off-screen or in collapsed groups | `:BufferLineSelect` |
+| Choose by a letter shown on the tabline | `:BufferLinePick` |
+| Pin or unpin the current buffer | `:BufferLineTogglePin` |
+| Move the current buffer one position | `:BufferLineMovePrev` or `:BufferLineMoveNext` |
 
-**Vimscript**
-
-```vim
-" In your init.lua or init.vim
-set termguicolors
-lua << EOF
-require("bufferline").setup{}
-EOF
-```
-
-**Lua**
-
-```lua
-vim.opt.termguicolors = true
-require("bufferline").setup{}
-```
-
-You can close buffers by clicking the close icon or by _right clicking_ the tab anywhere
+In buffer mode, the close icon and right-click both default to `bdelete! %d`,
+which discards unsaved changes in the target buffer. Set `close_command` and
+`right_mouse_command` to `"bdelete %d"` to have Neovim refuse that deletion.
 
 ## Configuration
 
-for more details on how to configure this plugin in details please see `:h bufferline-configuration`
+With lazy.nvim, replace the empty `opts` table in the spec above with the table
+passed to `setup` below. With a manually loaded plugin, use this call in your
+Lua configuration.
+
+```lua
+require("bufferline").setup({
+  options = {
+    -- Keep the active filename on screen when the normal layout cannot fit it.
+    compact = true,
+    -- Display the position accepted by :BufferLineGoToBuffer.
+    numbers = function(item) return tostring(item.jump_position) end,
+  },
+})
+```
+
+For tabpages, set `options.mode = "tabs"`. For all options and example
+keymaps, see `:help bufferline-configuration` and `:help bufferline-mappings`.
 
 ## Features
 
@@ -128,8 +156,6 @@ see: `:h bufferline-styling`
 ---
 
 #### Hover events
-
-**NOTE**: this is _only_ available for >= neovim 0.8+
 
 ![hover-event-preview](https://user-images.githubusercontent.com/22454918/189106657-163b0550-897c-42c8-a571-d899bdd69998.gif)
 
@@ -164,10 +190,9 @@ A few things to note are
 
 ![LSP Indicator](https://user-images.githubusercontent.com/22454918/113215394-b1180300-9272-11eb-9632-8a9f9aae99fa.png)
 
-By setting `diagnostics = "nvim_lsp" | "coc"` you will get an indicator in the bufferline for a given tab if it has any errors
-This will allow you to tell at a glance if a particular buffer has errors.
-
-In order to customise the appearance of the diagnostic count you can pass a custom function in your setup.
+Set `options.diagnostics` to `"nvim_lsp"` for Neovim diagnostics or `"coc"`
+for coc.nvim. To format the count, set `options.diagnostics_indicator` to a
+function like the ones below.
 
 <details>
   <summary><b>snippet</b></summary>
@@ -175,11 +200,8 @@ In order to customise the appearance of the diagnostic count you can pass a cust
 ```lua
 -- rest of config ...
 
---- count is an integer representing total count of errors
---- level is a string "error" | "warning"
---- diagnostics_dict is a dictionary from error level ("error", "warning" or "info")to number of errors for each level.
---- this should return a string
---- Don't get too fancy as this function will be executed a lot
+-- count covers all severities. level is the highest severity present.
+-- diagnostics_dict holds counts by severity (error, warning, info, hint).
 diagnostics_indicator = function(count, level, diagnostics_dict, context)
   local icon = level:match("error") and " " or " "
   return " " .. icon .. count
@@ -249,14 +271,17 @@ see `:help bufferline-groups` for more information on how to set these up
 
 ![explorer header](https://user-images.githubusercontent.com/22454918/117363338-5fd3e280-aeb4-11eb-99f2-5ec33dff6f31.png)
 
+Use `options.offsets` to reserve space above a sidebar by filetype. See `:help bufferline-offset`.
+
 ---
 
 #### Numbers
 
 ![bufferline with numbers](https://user-images.githubusercontent.com/22454918/119562833-b5f2c200-bd9e-11eb-81d3-06876024bf30.png)
 
-You can prefix buffer names with either the `ordinal` or `buffer id`, using the `numbers` option.
-Currently this can be specified as either a string of `buffer_id` | `ordinal` or a function
+Set `options.numbers` to `"buffer_id"`, `"ordinal"`, or `"both"` for built-in
+labels. The default is `"none"`. For labels that track numeric jumps after
+grouping and sorting, use the `jump_position` callback in [Configuration](#configuration).
 
 ![numbers](https://user-images.githubusercontent.com/22454918/130784872-936d4c55-b9dd-413b-871d-7bc66caf8f17.png)
 
@@ -280,7 +305,8 @@ see `:help bufferline-numbers` for more details
 
 ![re-order buffers](https://user-images.githubusercontent.com/22454918/111993463-91643a80-8b0e-11eb-87f0-26acfe92c021.gif)
 
-This order can be persisted between sessions (enabled by default).
+To restore manual order with `:mksession`, add `globals` to `sessionoptions` before saving.
+The `persist_buffer_sort` option defaults to true.
 
 ---
 
@@ -304,6 +330,10 @@ normal layout is too wide. See `:help bufferline-compact`.
 #### Pinning
 
 <img width="899" alt="Screen Shot 2022-03-31 at 18 13 50" src="https://user-images.githubusercontent.com/22454918/161112867-ba48fdf6-42ee-4cd3-9e1a-7118c4a2738b.png">
+
+Use `:BufferLineTogglePin` to keep the current buffer in the pinned group.
+With `:set sessionoptions+=globals`, named buffers can recover their pins
+when a session is restored. See `:help bufferline-pinning`.
 
 ---
 

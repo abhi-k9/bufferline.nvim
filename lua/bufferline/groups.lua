@@ -339,7 +339,7 @@ end
 
 ---Execute a command on each buffer of a group
 ---@param group_name string
----@param callback fun(b: bufferline.Buffer)
+---@param callback fun(member: {id: integer, index: integer})
 local function command(group_name, callback)
   local group = utils.find(function(list) return list.name == group_name end, group_state.components_by_group)
 
@@ -519,7 +519,7 @@ function M.get_all() return group_state.user_groups end
 ---@alias group_actions "close" | "toggle"
 ---Execute an action on a group of buffers
 ---@param name string
----@param action group_actions | fun(b: bufferline.Buffer)
+---@param action group_actions | fun(member: {id: integer, index: integer})
 function M.action(name, action)
   assert(name, "A name must be passed to execute a group action")
   if action == "close" then

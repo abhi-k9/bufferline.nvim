@@ -11,6 +11,27 @@ The fork focuses on changes that serve nvim-config while maintaining upstream
 command, click and theming compatibility. The config owns safe deletion and its
 safe-close mappings.
 
+## Following a redraw
+
+Start in `lua/bufferline.lua`. Its `setup()` installs the tabline expression,
+commands and autocommands. When Neovim evaluates the expression, the local
+`bufferline()` function builds one frame in this order.
+
+1. `buffers.get_components()` collects listed buffers and applies the user's
+   filter and saved order. In tabs mode, `tabpages.get_components()` builds an
+   entry per tabpage and combines diagnostics for its displayed buffers.
+2. In buffer mode, `groups.render()` arranges entries into groups and sorts
+   their members. `state.set()` derives the focusable list. Each entry receives
+   its numeric jump position here, before the available width is known.
+3. `ui.tabline()` fits those entries into the available columns. Commands in
+   `lua/bufferline/commands.lua` use different views of the result.
+   `:BufferLineGoToBuffer` uses the focusable order, `go_to(n)` uses the
+   entries that fit, and `:BufferLineSelect` reads the full list so collapsed
+   entries can still be selected.
+
+The corresponding behavior is exercised in `tests/jump_positions_spec.lua`,
+`tests/compact_spec.lua` and `tests/select_spec.lua`.
+
 ## Patch ledger
 
 | Area | Patch scope |
