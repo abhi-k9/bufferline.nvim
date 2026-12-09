@@ -1,5 +1,6 @@
 local lazy = require("bufferline.lazy")
 local utils = lazy.require("bufferline.utils") ---@module "bufferline.utils"
+local duplicates = lazy.require("bufferline.duplicates") ---@module "bufferline.duplicates"
 local log = lazy.require("bufferline.utils.log") ---@module "bufferline.utils.log"
 local constants = lazy.require("bufferline.constants") ---@module "bufferline.constants"
 
@@ -72,10 +73,7 @@ end
 ---@return string
 function Component:__ancestor(depth, formatter)
   if self.type ~= "buffer" and self.type ~= "tab" then return "" end
-  local parts = vim.split(self.path, utils.path_sep, { trimempty = true })
-  local index = (depth and depth > #parts) and 1 or (#parts - depth) + 1
-  local dir = table.concat(parts, utils.path_sep, index, #parts - 1) .. utils.path_sep
-  if dir == "" then return "" end
+  local dir = duplicates.ancestor(self.path, depth)
   if formatter then dir = formatter(dir, depth) end
   return dir
 end

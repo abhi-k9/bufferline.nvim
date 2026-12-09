@@ -126,6 +126,40 @@ describe("Duplicate Tests - ", function()
     assert.same({ 3, 3, 2 }, { files[1].prefix_count, files[2].prefix_count, files[3].prefix_count })
   end)
 
+  it("splits only colliding paths and reuses the parts when drawing their prefixes", function()
+    config.setup({})
+    config.apply()
+    local sep = require("bufferline.utils").path_sep
+    local paths = {}
+    for _, dir in ipairs({ "one", "two", "three" }) do
+      paths[#paths + 1] = table.concat({ "", dir, "src", "init.lua" }, sep)
+    end
+    local unique = "unique.lua"
+    local split, calls = vim.split, {}
+    vim.split = function(path, ...)
+      calls[path] = (calls[path] or 0) + 1
+      return split(path, ...)
+    end
+    local ok, err = pcall(function()
+      for render = 1, 2 do
+        duplicates.reset()
+        local files = { { path = unique, name = unique } }
+        for _, path in ipairs(paths) do
+          files[#files + 1] = { path = path, name = "init.lua" }
+        end
+        duplicates.mark(files)
+        for i, path in ipairs(paths) do
+          assert.equals(3, files[i + 1].prefix_count)
+          assert.equals(path:sub(2, -9), duplicates.ancestor(path, 3))
+          assert.equals(render, calls[path])
+        end
+        assert.is_nil(calls[unique])
+      end
+    end)
+    vim.split = split
+    assert(ok, err)
+  end)
+
   it("should return the correct prefix count", function()
     local result = duplicates.mark({
       {

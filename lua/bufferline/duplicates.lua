@@ -5,18 +5,43 @@ local config = lazy.require("bufferline.config") ---@module "bufferline.config"
 local utils = require("bufferline.utils") ---@module "bufferline.utils"
 
 local duplicates = {}
+local paths = {}
 
 local api = vim.api
 
-function M.reset() duplicates = {} end
-
-local function is_same_path(a, b, depth)
-  local a_path = vim.split(a, utils.path_sep)
-  local b_path = vim.split(b, utils.path_sep)
-  local a_index = depth <= #a_path and (#a_path - depth) + 1 or 1
-  local b_index = depth <= #b_path and (#b_path - depth) + 1 or 1
-  return b_path[b_index] == a_path[a_index]
+function M.reset()
+  duplicates = {}
+  paths = {}
 end
+
+local function path_parts(path)
+  if not paths[path] then paths[path] = vim.split(path, utils.path_sep) end
+  return paths[path]
+end
+
+-- Match with the original leading/trailing components, including empty ones.
+local function distinguishing_depth(a, b)
+  local left, right = path_parts(a), path_parts(b)
+  local depth = 1
+  while depth < 10 and left[math.max(1, #left - depth + 1)] == right[math.max(1, #right - depth + 1)] do
+    depth = depth + 1
+  end
+  return depth
+end
+
+-- Display uses the same parts, omitting outer empty components as trimempty does.
+function M.ancestor(path, depth)
+  local parts = path_parts(path)
+  local first, last = 1, #parts
+  while first <= last and parts[first] == "" do
+    first = first + 1
+  end
+  while last >= first and parts[last] == "" do
+    last = last - 1
+  end
+  return table.concat(parts, utils.path_sep, math.max(first, last - depth + 1), last - 1) .. utils.path_sep
+end
+
 -- A later match may need fewer directories than an earlier one.
 local function mark_match(element, depth, identical)
   element.prefix_count = math.max(element.prefix_count or 0, depth)
@@ -46,10 +71,7 @@ function M.mark(elements)
       else
         for _, previous in ipairs(matches) do
           local identical = current.path == previous.path
-          local depth = 1
-          while not identical and depth < 10 and is_same_path(current.path, previous.path, depth) do
-            depth = depth + 1
-          end
+          local depth = identical and 1 or distinguishing_depth(current.path, previous.path)
           mark_match(previous, depth, identical)
           mark_match(current, depth, identical)
         end
