@@ -130,8 +130,8 @@ describe("Duplicate Tests - ", function()
     config.setup({})
     config.apply()
     local sep = require("bufferline.utils").path_sep
-    local paths = {}
-    for _, dir in ipairs({ "one", "two", "three" }) do
+    local paths, directories = {}, { "one", "two", "three" }
+    for _, dir in ipairs(directories) do
       paths[#paths + 1] = table.concat({ "", dir, "src", "init.lua" }, sep)
     end
     local unique = "unique.lua"
@@ -150,7 +150,7 @@ describe("Duplicate Tests - ", function()
         duplicates.mark(files)
         for i, path in ipairs(paths) do
           assert.equals(3, files[i + 1].prefix_count)
-          assert.equals(path:sub(2, -9), duplicates.ancestor(path, 3))
+          assert.equals(directories[i] .. sep .. "src" .. sep, duplicates.ancestor(path, 3))
           assert.equals(render, calls[path])
         end
         assert.is_nil(calls[unique])
