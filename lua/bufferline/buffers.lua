@@ -47,10 +47,11 @@ end
 
 ---Return a list of the buffers open in nvim as Components
 ---@param state bufferline.State
+---@param listed_buffers? integer[]
 ---@return bufferline.Buffer[]
-function M.get_components(state)
+function M.get_components(state, listed_buffers)
   local options = config.options
-  local buf_nums = utils.get_valid_buffers()
+  local buf_nums = listed_buffers or utils.get_valid_buffers()
   local filter = options.custom_filter
   buf_nums = filter and apply_buffer_filter(buf_nums, filter) or buf_nums
   buf_nums = get_updated_buffers(buf_nums, state.custom_sort)

@@ -52,10 +52,11 @@ local M = {
 }
 -----------------------------------------------------------------------------//
 
+--- @param listed_buffers? integer[]
 --- @return string, bufferline.Segment[][]
-local function bufferline()
+local function bufferline(listed_buffers)
   local is_tabline = config:is_tabline()
-  local components = is_tabline and tabpages.get_components(state) or buffers.get_components(state)
+  local components = is_tabline and tabpages.get_components(state) or buffers.get_components(state, listed_buffers)
 
   -- Insertion-based ordering needs the previous render to place newly opened buffers.
   -- Capture that order before state.set publishes the new one.
@@ -102,17 +103,23 @@ function M.select()
 end
 
 --- If the item count has changed and the next tabline status is different then update it
-local function toggle_bufferline()
+local function toggle_bufferline(listed_count)
   if not config.options.auto_toggle_bufferline then return end
-  local item_count = config:is_tabline() and utils.get_tab_count() or utils.get_buf_count()
-  local status = (config.options.always_show_bufferline or item_count > 1) and 2 or 0
+  local show = config.options.always_show_bufferline
+  if not show then
+    local count = listed_count or (config:is_tabline() and utils.get_tab_count() or utils.get_buf_count())
+    show = count > 1
+  end
+  local status = show and 2 or 0
   if vim.o.showtabline ~= status then vim.o.showtabline = status end
 end
 
 ---@private
 function _G.nvim_bufferline()
-  toggle_bufferline() -- Always populate state regardless of if tabline status is less than 2 #352
-  return bufferline()
+  local listed_buffers
+  if not config:is_tabline() then listed_buffers = utils.get_valid_buffers() end
+  toggle_bufferline(listed_buffers and #listed_buffers)
+  return bufferline(listed_buffers)
 end
 
 ---@param conf bufferline.Config

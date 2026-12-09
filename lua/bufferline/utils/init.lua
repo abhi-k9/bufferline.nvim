@@ -155,10 +155,10 @@ function M.get_buf_count() return #fn.getbufinfo({ buflisted = 1 }) end
 
 ---@return integer[]
 function M.get_valid_buffers()
-  local bufs = vim.fn.getbufinfo()
+  local bufs = fn.getbufinfo({ buflisted = 1 })
   local valid_bufs = {}
-  for _, buf in ipairs(bufs) do
-    if M.is_valid(buf) then table.insert(valid_bufs, buf.bufnr) end
+  for i, buf in ipairs(bufs) do
+    valid_bufs[i] = buf.bufnr
   end
   return valid_bufs
 end
