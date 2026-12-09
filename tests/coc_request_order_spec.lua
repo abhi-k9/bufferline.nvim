@@ -16,6 +16,7 @@ describe("CoC diagnostic request ordering", function()
     original, initialized = vim.fn.CocActionAsync, vim.g.coc_service_initialized
     vim.g.coc_service_initialized = 1
     pending = {}
+    -- Store the callbacks so each test controls reply order without a CoC server.
     vim.fn.CocActionAsync = function(_, callback) table.insert(pending, callback) end
     line.setup({ options = opts })
     buf = vim.api.nvim_create_buf(true, false)

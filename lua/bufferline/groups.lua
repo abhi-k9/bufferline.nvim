@@ -171,7 +171,8 @@ local function get_manual_group(element) return group_state.manual_groupings[ele
 ---@param group_id string?
 local function set_manual_group(id, group_id) group_state.manual_groupings[id] = group_id end
 
----A temporary helper to inform user of the full buffer object that using it's full value is deprecated.
+--- Matchers receive a small set of buffer fields. Warn on legacy field access
+--- and direct callers to query Neovim with the supplied buffer ID.
 ---@param obj table
 ---@return table
 local function with_deprecation(obj)
@@ -287,8 +288,8 @@ function M.restore_pins()
   ui.refresh()
 end
 
---- NOTE: this function mutates the user's configuration by adding group highlights to the user highlights table.
----
+--- Register groups before config.apply derives their highlight names. Pins
+--- and the fallback group also participate when the user supplies no matchers.
 ---@param conf bufferline.UserConfig
 function M.setup(conf)
   if not conf then return end
@@ -486,10 +487,8 @@ local function get_group_marker(group_id, components)
   return group_start, group_end
 end
 
---- The aim is to have buffers easily accessible by key as well as a list of sorted and prioritized
---- buffers for things like navigation. This function takes advantage of lua's ability
---- to sort string keys as well as numerical keys in a table, this way each sublist has
---- not only the group information but contains it's buffers
+--- Bucket members by group priority. Each membership stores the buffer ID for
+--- commands and its input index so render() can recover the original component.
 ---@param components bufferline.Component[]
 ---@return bufferline.Component[], bufferline.ComponentsByGroup
 local function sort_by_groups(components)
@@ -563,8 +562,8 @@ function M.handle_group_enter()
   end, state.components)
 end
 
--- FIXME: this function does a lot of looping that can maybe be consolidated
---
+--- Flatten groups in priority order. Each sorter sees only one group's members,
+--- so reordering files preserves the boundary between pinned and unpinned files.
 ---@param components bufferline.Component[]
 ---@param sorter fun(list: bufferline.Component[]):bufferline.Component[]
 ---@return bufferline.Component[]
@@ -575,15 +574,12 @@ function M.render(components, sorter)
   for _, sublist in ipairs(group_state.components_by_group) do
     local buf_group_id = sublist.id
     local buf_group = group_state.user_groups[buf_group_id]
-    --- convert our components by group which is essentially and index of tab positions and ids
-    --- to the actual tab by pulling the full value out of the tab map
     local items = utils.map(function(map)
       local t = components[map.index]
-      --- filter out tab views that are hidden
+      -- Retain collapsed members for the picker. State and layout read this flag.
       t.hidden = buf_group and buf_group.hidden
       return t
     end, sublist)
-    --- Sort *each* group, TODO: in the future each group should be able to have it's own sorter
     items = sorter(items)
 
     if #sublist > 0 then

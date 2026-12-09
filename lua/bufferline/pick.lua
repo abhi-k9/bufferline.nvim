@@ -8,6 +8,8 @@ local M = {}
 local fn = vim.fn
 local strwidth = vim.api.nvim_strwidth
 
+-- Letter reservations last for one collection. Claim a filename's initial
+-- when available, then fall back to the first free letter in the alphabet.
 M.current = {}
 
 function M.reset() M.current = {} end

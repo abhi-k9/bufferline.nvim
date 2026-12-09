@@ -140,7 +140,8 @@ end
 ---@field left_size integer
 ---@field right_size integer
 
----Calculate the size of padding required to offset the bufferline
+--- Reserve columns aligned with matching sidebars. Layout uses the total
+--- width to clip entries, while hover hit-testing needs each edge separately.
 ---@return OffsetData
 function M.get()
   local offsets, hls = config.options.offsets, config.highlights

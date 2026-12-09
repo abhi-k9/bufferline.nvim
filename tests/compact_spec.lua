@@ -32,6 +32,8 @@ describe("Compact rendering", function()
       { lnum = 0, col = 0, message = "test warning", severity = vim.diagnostic.severity.WARN },
     })
     local function text(width)
+      -- Evaluate the format as Neovim does so assertions see the literal "%"
+      -- in the filename and the text that fits at this width.
       vim.o.columns = width
       local format = nvim_bufferline()
       return api.nvim_eval_statusline(format, { use_tabline = true, maxwidth = width }).str

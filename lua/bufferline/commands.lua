@@ -16,7 +16,8 @@ local M = {}
 local fmt = string.format
 local api = vim.api
 
---- open the current element
+--- Open a stored buffer number or tabpage handle. Its position on screen may
+--- have changed since the caller selected it.
 ---@param id number
 local function open_element(id)
   if config:is_tabline() then
@@ -108,6 +109,7 @@ function M.pick() pick.choose_then(open_element) end
 function M.select()
   local tab_mode = config:is_tabline()
   local items, counts = {}, {}
+  -- Include clipped and collapsed entries. as_element() skips group markers.
   for _, component in ipairs(state.__components) do
     local element = component:as_element()
     if element then

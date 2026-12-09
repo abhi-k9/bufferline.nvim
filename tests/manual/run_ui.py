@@ -28,6 +28,8 @@ def run_phase(nvim, phase, env, cwd):
         stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=errors,
         env=env, cwd=cwd, bufsize=0, start_new_session=os.name != 'nt',
     ) as process:
+        # Redraw notifications share stdout with RPC replies. Rebuild the screen
+        # in stream order and send only replies to the synchronous caller.
         def read():
             try:
                 for packet in msgpack.Unpacker(process.stdout, raw=False, read_size=4096):
@@ -122,6 +124,7 @@ def main():
             path = root / kind
             path.mkdir()
             env['XDG_' + kind + '_HOME'] = str(path)
+        # Save and restore each launch a fresh editor but share the session file.
         for phase in args.phases.split(','):
             result = run_phase(args.nvim, phase, env, args.config)
             (args.output / (phase + '.json')).write_text(json.dumps(result, ensure_ascii=False, indent=2))

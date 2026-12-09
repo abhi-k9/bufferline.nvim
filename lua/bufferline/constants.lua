@@ -25,6 +25,8 @@ M.sep_chars = {
   [M.sep_names.padded_slope] = { "" .. M.padding, "" .. M.padding },
 }
 
+-- With 'sessionoptions' including "globals", Neovim saves this mixed-case
+-- global in the session file. Its spelling is part of the saved format.
 M.positions_key = "BufferlinePositions"
 
 M.visibility = {

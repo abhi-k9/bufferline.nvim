@@ -7,6 +7,8 @@ describe("deferred UI lifecycle", function()
     local move_event, defer, position = vim.o.mousemoveevent, vim.defer_fn, vim.fn.getmousepos
     vim.o.mousemoveevent = true
     local pending, reads = {}, 0
+    -- Closing a timer can leave a callback queued. Retain it so the test can
+    -- deliver the old callback after the replacement handler is installed.
     vim.defer_fn = function(callback)
       local timer = assert(vim.uv.new_timer())
       pending[#pending + 1] = function()

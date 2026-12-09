@@ -17,8 +17,8 @@ local M = {}
 
 local PREFIX = "BufferLine"
 
---- Generate highlight groups names i.e
---- convert 'bufferline_value' to 'BufferlineValue' -> snake to pascal
+--- Convert a config key such as "buffer_selected" into the Neovim highlight
+--- group "BufferLineBufferSelected", which colorschemes can override.
 ---@param name string
 function M.generate_name(name) return PREFIX .. name:gsub("_(.)", name.upper):gsub("^%l", string.upper) end
 

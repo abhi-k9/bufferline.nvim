@@ -20,6 +20,8 @@ setmetatable(severity_name, {
   __index = function() return "other" end,
 })
 
+-- Insert mode can freeze the last published summary. Keep one per provider so
+-- a switch between Neovim and CoC cannot reuse the other source's counts.
 local last_diagnostics_result = {}
 local coc_request_id = 0
 
@@ -102,6 +104,8 @@ local get_diagnostics = {
     local diagnostics = {}
 
     function M.refresh_coc_diagnostics()
+      -- Only the newest request in the current setup may publish a reply.
+      -- An older reply can arrive after a newer one has cleared an error.
       coc_request_id = coc_request_id + 1
       local id = coc_request_id
       pcall(fn.CocActionAsync, "diagnosticList", function(err, res)

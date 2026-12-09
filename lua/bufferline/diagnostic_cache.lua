@@ -1,5 +1,6 @@
 -- Exact namespace summaries adapted from abhi-k9/nvim-config's diagnostic cache.
--- No diagnostic API or provider getter is replaced.
+-- Cache counts by (buffer, namespace) so enabling one source can change the
+-- total without reading all its diagnostics again.
 local M = {}
 local attachment
 local levels = { "error", "warning", "info", "hint", "other" }
@@ -28,6 +29,8 @@ function M.reset()
 end
 
 local function attach()
+  -- The first read seeds every buffer. Events mark individual buffers dirty,
+  -- and the next read refreshes them and rebuilds the combined result as needed.
   local counts, result
   local dirty = {}
   local group = vim.api.nvim_create_augroup("BufferlineDiagnosticCache", { clear = true })

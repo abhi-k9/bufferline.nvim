@@ -38,6 +38,8 @@ local function render(tabpage, is_active, style, highlights)
   }
 end
 
+-- The command takes a tab number in the current tab order. Tab-local variables
+-- and the API calls below use the stable handle for that tab.
 function M.rename_tab(tabnr, name)
   local tab = tabnr == 0 and api.nvim_get_current_tabpage() or api.nvim_list_tabpages()[tabnr]
   if not tab then return utils.notify("No tabpage numbered " .. tabnr, "warn") end
@@ -92,6 +94,7 @@ local function apply_buffer_filter(buf_nums, callback)
   for _, buf in ipairs(buf_nums) do
     if callback(buf, buf_nums) then table.insert(filtered, buf) end
   end
+  -- Even if every window buffer is filtered out, the tab still needs a label.
   return next(filtered) and filtered or buf_nums
 end
 
@@ -104,6 +107,7 @@ end
 local function get_tab_buffers(tab_num) return vim.tbl_map(api.nvim_win_get_buf, api.nvim_tabpage_list_wins(tab_num)) end
 
 local function get_diagnostics(buffers, all_diagnostics)
+  -- Two splits can show the same buffer. Count its diagnostics once per tab.
   local seen, summaries = {}, {}
   for _, buffer in ipairs(buffers) do
     local item = all_diagnostics[buffer]

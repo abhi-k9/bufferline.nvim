@@ -31,6 +31,8 @@ describe("cached Bufferline diagnostic counts", function()
     diagnostics.setup()
     native_getter = diagnostics.get
     get, mode, reads = vim.diagnostic.get, api.nvim_get_mode, {}
+    -- Record a full scan as false so it occupies a slot in the reads array.
+    -- A buffer ID marks a refresh limited to that buffer.
     vim.diagnostic.get = function(bufnr, ...)
       reads[#reads + 1] = bufnr or false
       return get(bufnr, ...)

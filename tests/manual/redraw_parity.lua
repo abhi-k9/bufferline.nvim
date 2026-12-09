@@ -25,6 +25,8 @@ local function setup(mode)
 end
 
 local snapshots = {}
+-- Record the raw format string, including invisible click and highlight codes.
+-- Then follow each displayed jump label to verify its target in the editor.
 local function check(stage, ids, depths, visibility, mode)
   local rendered = nvim_bufferline()
   snapshots[#snapshots + 1] = { stage, rendered }

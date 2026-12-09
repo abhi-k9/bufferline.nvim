@@ -16,6 +16,8 @@ function M.load(plugin)
 end
 
 function M.setup()
+  -- Plenary uses this init in its child processes too. Limit plugin discovery
+  -- to this checkout, Neovim's runtime and the bootstrapped test packages.
   vim.cmd([[set runtimepath=$VIMRUNTIME]])
   vim.opt.runtimepath:append(M.root())
   vim.opt.packpath = { M.root(".tests/site"), vim.env.VIMRUNTIME }
@@ -29,6 +31,6 @@ end
 
 vim.o.swapfile = false
 vim.o.shadafile = "NONE"
-_G.__TEST = true
+_G.__TEST = true -- Some modules expose private helpers for focused specs.
 
 M.setup()

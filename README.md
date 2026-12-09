@@ -1,6 +1,7 @@
 > Maintenance fork for abhi-k9/nvim-config. See [FORK.md](FORK.md) for the
 > patch list, public APIs, validation, migration and upstream reconciliation.
 > The fork targets Neovim 0.12 and later.
+> To run the checkout, trace a redraw, or run the tests, start with the [contributor guide](CONTRIBUTING.md).
 > Based on [akinsho/bufferline.nvim](https://github.com/akinsho/bufferline.nvim).
 
 [![CI](https://github.com/abhi-k9/bufferline.nvim/actions/workflows/ci.yaml/badge.svg)](https://github.com/abhi-k9/bufferline.nvim/actions/workflows/ci.yaml)

@@ -64,6 +64,8 @@ local function comes_before(first, second)
 end
 
 if phase == "save" then
+  -- The Python runner starts a separate editor for restore. A pin saved here
+  -- must be found by filename when Neovim assigns fresh buffer numbers.
   local a, hidden = new("alpha.lua"), new("hidden,pin.lua")
   local z = new("zulu.lua")
   api.nvim_set_current_buf(a)

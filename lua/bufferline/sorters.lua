@@ -64,6 +64,8 @@ local function previous_indices(components)
   return indices
 end
 
+-- Insertion modes compare against the previous frame's focusable order. Two
+-- newly seen entries use their IDs as a tie-breaker until both have positions.
 local function comparator(sort_by, opts)
   if sort_by == "insert_after_current" then
     local indices = previous_indices(opts.prev_components)

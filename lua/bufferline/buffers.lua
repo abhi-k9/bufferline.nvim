@@ -11,7 +11,8 @@ local M = {}
 
 local api = vim.api
 
---- sorts buf_names in place, but doesn't add/remove any values
+--- Put IDs with a saved position first. Copy the list before sorting so the
+--- candidate list supplied to custom_filter keeps its original order.
 --- @param buf_nums number[]
 --- @param sorted number[]
 --- @return number[]
@@ -32,7 +33,7 @@ local function get_updated_buffers(buf_nums, sorted)
   return nums
 end
 
----Filter the buffers to show based on the user callback passed in
+--- Each callback sees the same full candidate list, including earlier rejections.
 ---@param buf_nums integer[]
 ---@param callback fun(buf: integer, bufs: integer[]): boolean
 ---@return integer[]

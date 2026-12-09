@@ -16,7 +16,7 @@ local function alter(attr, percent) return math.floor(attr * (100 + percent) / 1
 
 ---@source https://stackoverflow.com/q/5560248
 ---see: https://stackoverflow.com/a/37797380
----Darken a specified hex color
+--- Scale the RGB channels by a signed percentage when deriving the palette.
 ---@param color string?
 ---@param percent number
 ---@return string
@@ -43,7 +43,8 @@ function M.color_is_bright(hex)
   return luminance > 0.5 -- if > 0.5 Bright colors, black font, otherwise Dark colors, white font
 end
 
--- TODO: remove when 0.9 is stable
+-- The fork uses nvim_get_hl on supported versions. Resolve links to obtain
+-- the actual colors used as defaults for bufferline's highlights.
 local new_hl_api = api.nvim_get_hl ~= nil
 local get_hl = function(name, use_cterm)
   if new_hl_api then
@@ -74,7 +75,6 @@ local hl_color_attrs = {
 function M.get_color(opts)
   local name, attribute, fallback, not_match, cterm =
     opts.name, opts.attribute, opts.fallback, opts.not_match, opts.cterm
-  -- TODO: remove when 0.9 is stable
   if not new_hl_api then attribute = hl_color_attrs[attribute] end
 
   -- try and get hl from name

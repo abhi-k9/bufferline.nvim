@@ -13,12 +13,18 @@ safe-close mappings.
 
 ## Following a redraw
 
+For a runnable example and a map from features to their regression tests, see
+the [contributor guide](CONTRIBUTING.md).
+
 Start in `lua/bufferline.lua`. Its `setup()` installs the tabline expression,
 commands and autocommands. When Neovim evaluates the expression, the local
 `bufferline()` function builds one frame in this order.
 
-1. `buffers.get_components()` collects listed buffers and applies the user's
-   filter and saved order. In tabs mode, `tabpages.get_components()` builds an
+1. In buffer mode, `nvim_bufferline()` collects the listed IDs once. Auto-hide
+   uses the full count before `buffers.get_components()` applies the user's
+   filter and saved order. Duplicate-name comparisons and displayed prefixes
+   share a lazy path-split cache for this redraw. In tabs mode,
+   `tabpages.get_components()` builds an
    entry per tabpage and combines diagnostics for its displayed buffers.
 2. In buffer mode, `groups.render()` arranges entries into groups and sorts
    their members. `state.set()` derives the focusable list. Each entry receives
@@ -36,6 +42,7 @@ The corresponding behavior is exercised in `tests/jump_positions_spec.lua`,
 
 | Area | Patch scope |
 | --- | --- |
+| Redraw cost | One listed-buffer query per buffer-mode frame. Paths are split on demand and reused for duplicate prefixes until the next collection. |
 | Pin persistence | Versioned JSON filename list; validate the complete payload; exact name index; repeated SessionLoadPost; owned autocmd group; stale pins cleared independently of other groups; invalid IDs, unnamed buffers, renames and wipes handled. |
 | Public API | `is_pinned(bufnr)` on bufferline and bufferline.groups, without requiring a redraw. |
 | Staged sessions | `restore_pins()` and `restore_order()` after a loader recreates hidden buffers. SessionLoadPost runs before the config's scope hook. Missing names remain available for the second pass. |
@@ -80,8 +87,8 @@ See `:help bufferline-pinning`, `:help bufferline.is_pinned()`,
 The config integration, based on `c287c4e` (including `e09c9a6`), was published
 and adopted after explicit authorization on 2026-11-09. Both `main` branches
 were fast-forwarded: this fork to `4e964066ed10eb61f7b42b634f9b0877047eccdd`
-and nvim-config to `6d5a6dba83650e7663b70195758003ab1e05b77f`. The config pins
-that published fork revision. No force-push or PR was used. The verification
+and nvim-config to `6d5a6dba83650e7663b70195758003ab1e05b77f`. The config pinned
+that fork revision at publication. No force-push or PR was used. The verification
 below records the checks performed before publication.
 
 ## Verification (2026-11-09)

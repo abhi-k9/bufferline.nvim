@@ -1,5 +1,8 @@
 ---@meta _
 
+-- Shared Lua language server annotations. Options take their runtime defaults
+-- from config.lua and the entry constructors live in models.lua.
+
 ---@class bufferline.DebugOpts
 ---@field logging boolean
 
@@ -39,7 +42,7 @@
 ---@field public left_trunc_marker? string
 ---@field public right_trunc_marker? string
 ---@field public separator_style? string | {[1]: string, [2]: string}
----@field public name_formatter? (fun(path: string):string)?
+---@field public name_formatter? fun(entry: {name: string, path: string, bufnr: integer, tabnr: integer?, buffers: integer[]?}): string?
 ---@field public tab_size? number
 ---@field public truncate_names? boolean
 ---@field public max_name_length? number
@@ -109,10 +112,10 @@
 ---@field id integer
 ---@field path? string
 ---@field length integer
----@field component fun(BufferlineState): bufferline.Segment[]
+---@field component BufferComponent
 ---@field hidden boolean
 ---@field focusable boolean
----@field type 'group_end' | 'group_start' | 'buffer' | 'tabpage'
+---@field type 'group' | 'group_end' | 'group_start' | 'buffer' | 'tab'
 
 ---@generic T
 ---@alias bufferline.AncestorSearch fun(self: T, depth: integer, formatter: (fun(string, integer): string)?): string
@@ -120,8 +123,11 @@
 ---@alias bufferline.TabElement bufferline.Tab|bufferline.Buffer
 
 ---@class bufferline.Tab
----@field public id integer
----@field public buf integer
+---@field public id integer Neovim tabpage handle
+---@field public buf integer Representative buffer number used for this tab's label
+---@field public buffers integer[] Buffers from the tab's windows, possibly repeated
+---@field number_ordinal integer Original position used by ordinal labels
+---@field jump_position integer? Position in the focusable list after sorting
 ---@field public icon string
 ---@field public name string
 ---@field public group string
@@ -206,16 +212,16 @@
 ---@field is_picking boolean
 
 ---@class bufferline.SegmentAttribute
----@field global boolean whether or not the attribute applies to other elements apart from the current one
----@field prefix string
----@field suffix string
+---@field global? boolean Wrap all segments in this component with the prefix and suffix
+---@field prefix? string
+---@field suffix? string
 ---@field escape? boolean Escape literal tabline format characters in this segment's text
----@field extends number how many positions the attribute extends for
+---@field extends? {id: string, highlight: string?}[] Other segments to recolor by ID
 
 ---@class bufferline.Segment
----@field text string
----@field highlight string
----@field attr bufferline.SegmentAttribute
+---@field text? string
+---@field highlight? string
+---@field attr? bufferline.SegmentAttribute
 
 ---@class bufferline.Section
 ---@field items bufferline.Component[]
@@ -238,5 +244,5 @@
 ---@class bufferline.SorterOptions
 ---@field sort_by (string|function)?
 ---@field current_index integer?
----@field custom_sort boolean?
+---@field custom_sort integer[]? Explicit order from a manual move or session restore
 ---@field prev_components bufferline.TabElement[]

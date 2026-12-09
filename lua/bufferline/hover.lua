@@ -43,6 +43,8 @@ function M.setup(conf)
   cancel_timer()
   api.nvim_clear_autocmds({ group = AUGROUP })
   if mouse_move then
+    -- A user mapping may have replaced ours since setup. Callback identity
+    -- lets us release only the modes where the old handler is still installed.
     for _, mode in ipairs(modes) do
       local mapping = global_mapping(mode)
       if mapping and mapping.callback == mouse_move then vim.keymap.del(mode, "<MouseMove>") end

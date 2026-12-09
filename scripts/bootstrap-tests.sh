@@ -3,6 +3,8 @@ set -euo pipefail
 cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.."
 
 install_dependency() {
+  # minimal_init.lua puts this pack tree on Neovim's packpath. Verify existing
+  # checkouts too, so local runs and CI exercise the same dependency revisions.
   local repository="$1" revision="$2"
   local directory=".tests/site/pack/deps/start/${repository##*/}"
   if [[ ! -d "$directory" ]]; then

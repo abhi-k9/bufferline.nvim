@@ -17,7 +17,7 @@ local function create_hl(index, side, section, bg)
   if section.link then return highlights.hl(section.link) end
   local name = fmt("BufferLine%sCustomAreaText%d", side:gsub("^%l", string.upper), index)
   section.bg = section.bg or bg
-  section.default = true -- We need to be able to constantly override these highlights so they should always be default
+  section.default = true -- Let an existing colorscheme definition take precedence.
   highlights.set(name, section)
   return highlights.hl(name)
 end
@@ -25,6 +25,7 @@ end
 ---@param text string
 ---@return number
 local function get_size(text)
+  -- A custom area may contain tabline expressions. Budget its evaluated width.
   ---@type table<string, number>
   local data = api.nvim_eval_statusline(text, { use_tabline = true })
   return data.width

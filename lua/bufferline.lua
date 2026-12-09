@@ -102,7 +102,8 @@ function M.select()
   commands.select()
 end
 
---- If the item count has changed and the next tabline status is different then update it
+--- Setup and visibility events can run while the tabline is hidden. Count on
+--- demand there so opening a second buffer or tab can show the line again.
 local function toggle_bufferline(listed_count)
   if not config.options.auto_toggle_bufferline then return end
   local show = config.options.always_show_bufferline
@@ -116,6 +117,8 @@ end
 
 ---@private
 function _G.nvim_bufferline()
+  -- Auto-hide counts every listed buffer. Pass the same snapshot to the renderer,
+  -- which can then apply the user's filter without another query.
   local listed_buffers
   if not config:is_tabline() then listed_buffers = utils.get_valid_buffers() end
   toggle_bufferline(listed_buffers and #listed_buffers)
@@ -213,6 +216,8 @@ local function setup_commands()
   })
 end
 
+-- Keep one handler object across setup calls. Its identity tells us whether
+-- disabling event-driven redraws can safely release this slot.
 local diagnostic_handler = {
   show = function() ui.refresh() end,
   hide = function() ui.refresh() end,

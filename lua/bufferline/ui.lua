@@ -126,6 +126,8 @@ end
 
 local function get_marker_size(count, element_size) return count > 0 and strwidth(tostring(count)) + element_size or 0 end
 
+-- A batch of diagnostic or hover events needs one scheduled redraw. Clear the
+-- flag before drawing so events raised during that redraw can request another.
 local redraw_pending = false
 
 function M.refresh()
@@ -390,12 +392,11 @@ end
 ---@param left_separator bufferline.Segment?
 ---@param right_separator bufferline.Segment?
 ---@param component bufferline.Segment[]
----@return fun(next: bufferline.Component): bufferline.Segment[]
+---@return BufferComponent
 local function create_renderer(left_separator, right_separator, component)
-  --- We return a function from render buffer as we do not yet have access to
-  --- information regarding which buffers will actually be rendered
-  --- @param next_item bufferline.Component
-  --- @return string
+  -- Width clipping determines which neighbor supplies the adjoining separator.
+  --- @param next_item bufferline.Component?
+  --- @return bufferline.Segment[]
   return function(next_item)
     -- if using the non-slanted tab style then we must check if the component is at the end of
     -- of a section e.g. the end of a group and if so it should not be wrapped with separators
@@ -432,6 +433,8 @@ local function spacing(opts)
 end
 
 local function compact_element(ctx, number, diagnostic, name, width)
+  -- Reserve cells for the active filename first. Other details share what is
+  -- left, even when their display order places them before the filename.
   local element = ctx.tab
   local hl = ctx.current_highlights
   local label = utils.truncate_name(name, width)
@@ -601,13 +604,9 @@ local function to_tabline_str(component)
   return table.concat(utils.tbl_flatten(str))
 end
 
---- PREREQUISITE: active buffer always remains in view
---- 1. Find amount of available space in the window
---- 2. Find the amount of space the bufferline will take up
---- 3. If the bufferline will be too long remove one tab from the before or after
---- section
---- 4. Re-check the size, if still too long truncate recursively till it fits
---- 5. Add the number of truncated buffers as an indicator
+--- Drop the outermost item on the wider side and remeasure with its truncation
+--- marker. The active section stays intact. If that section alone is too wide,
+--- the ordinary layout returns no entries. tabline() handles compact mode first.
 ---@param before bufferline.Section
 ---@param current bufferline.Section
 ---@param after bufferline.Section

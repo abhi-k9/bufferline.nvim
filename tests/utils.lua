@@ -6,6 +6,8 @@ local if_nil = vim.nonnil or vim.F.if_nil
 local MockBuffer = {}
 
 function M.tabline_from_components(components)
+  -- Text-only assertions skip click and highlight directives. Tests for
+  -- escaping or click regions need the formatted string from nvim_bufferline().
   local str = ""
   for _, c in ipairs(components) do
     for _, v in ipairs(c) do

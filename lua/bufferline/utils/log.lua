@@ -1,6 +1,6 @@
 local lazy = require("bufferline.lazy")
 local config = lazy.require("bufferline.config") ---@module "bufferline.config"
-local utils = lazy.require("bufferline.utils") ---@module "bufferline.config"
+local utils = lazy.require("bufferline.utils") ---@module "bufferline.utils"
 
 local M = {}
 
@@ -9,6 +9,7 @@ local fmt = string.format
 ---@return boolean
 local function check_logging() return config.options.debug.logging end
 
+--- Include the caller's source location in an opt-in debug notification.
 ---@param msg string
 function M.debug(msg)
   if check_logging() then

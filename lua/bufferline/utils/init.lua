@@ -37,7 +37,7 @@ function M.fold(callback, list, accum)
   return accum
 end
 
----Variant of some that sums up the display size of characters
+--- Sum the display widths of text fragments in screen cells.
 ---@vararg string
 ---@return integer
 function M.measure(...)
@@ -141,7 +141,8 @@ end
 
 M.path_sep = fn.has("win32") == 1 and "\\" or "/"
 
--- The provided api nvim_is_buf_valid filters out all invalid or unlisted buffers
+--- A valid handle can still be unlisted. Check both fields when consuming a
+--- getbufinfo() record that was collected without a buflisted filter.
 --- @param buf table
 function M.is_valid(buf)
   if not buf.bufnr or buf.bufnr < 1 then return false end
@@ -185,6 +186,8 @@ function M.notify(msg, level, opts)
   vim.schedule(function() vim.notify(msg, level, nopts) end)
 end
 
+--- Resolve saved filenames to this process's buffer IDs, including unlisted
+--- buffers. Keep the saved names intact for a later staged session restore.
 ---@return number[]?
 function M.restore_positions()
   local str = vim.g[constants.positions_key]
@@ -293,7 +296,8 @@ function M.truncate_name(name, word_limit)
 end
 
 ---@diagnostic disable: deprecated
--- TODO: deprecate this in nvim-0.11 or use strict lists. Determine which list-check function to use
+-- Neovim has used several names for its array predicates. Session readers use
+-- this shared check before treating a decoded JSON table as a list.
 M.is_list = vim.isarray or vim.islist or vim.tbl_isarray or vim.tbl_islist
 
 ---@diagnostic disable: deprecated

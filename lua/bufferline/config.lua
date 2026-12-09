@@ -7,7 +7,7 @@ local groups = lazy.require("bufferline.groups") ---@module "bufferline.groups"
 local utils = lazy.require("bufferline.utils") ---@module "bufferline.utils"
 local highlights = lazy.require("bufferline.highlights") ---@module "bufferline.highlights"
 local colors = lazy.require("bufferline.colors") ---@module "bufferline.colors"
-local constants = lazy.require("bufferline.constants") ---@module "bufferline.colors"
+local constants = lazy.require("bufferline.constants") ---@module "bufferline.constants"
 
 ---@enum bufferline.StylePreset
 local PRESETS = {
@@ -772,8 +772,9 @@ local function set_group_highlights(hls)
   end
 end
 
---- Merge user config with defaults
---- @param quiet boolean? whether or not to validate the configuration
+--- Resolve mode-specific defaults before merging user overrides. Groups must
+--- already be registered so their highlights can be derived from that palette.
+--- @param quiet boolean? Pass true to skip validation when reapplying a colorscheme.
 --- @return bufferline.Config
 function M.apply(quiet)
   local defaults = get_defaults()
@@ -785,9 +786,8 @@ function M.apply(quiet)
   return config
 end
 
----Keep track of a users config for use throughout the plugin as well as ensuring
----defaults are set. This is also so we can diff what the user set this is useful
----for setting the highlight groups etc. once this has been merged with the defaults
+--- Keep the original user options so a colorscheme change can derive fresh
+--- defaults and reapply the same overrides.
 ---@param c bufferline.UserConfig?
 function M.setup(c) config = Config:new(c or {}) end
 

@@ -9,6 +9,8 @@ vim.o.swapfile = false
 local api = vim.api
 local shown, next_listed = 0, 1
 local active
+-- Space listed buffers across the entire ID range and focus the middle one
+-- so width clipping exercises both sides of the active entry.
 for i = 1, total do
   local is_listed = i == next_listed
   local id = i == 1 and api.nvim_get_current_buf() or api.nvim_create_buf(is_listed, false)
@@ -29,6 +31,8 @@ require("bufferline").setup({
     numbers = function(opts) return tostring(opts.jump_position) end,
   },
 })
+-- Keep setup and warm-up outside the timed region. Each sample covers the
+-- complete tabline expression, including clipping and string formatting.
 for _ = 1, 20 do
   nvim_bufferline()
 end

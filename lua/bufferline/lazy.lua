@@ -1,9 +1,8 @@
 local lazy = {}
 
---- Require on index.
----
---- Will only require the module after the first index of a module.
---- Only works for modules that export a table.
+--- Defer loading a table-valued module until a caller reads or writes a field.
+--- Later accesses go through require's module cache. Mutations reach the same
+--- exported table that a direct require would return.
 ---@param require_path string
 ---@return table
 lazy.require = function(require_path)

@@ -29,11 +29,14 @@ local function filter_invisible(list)
   end, list, {})
 end
 
+-- Both navigation lists omit collapsed entries and group markers. The picker
+-- reads __components so it can still offer a buffer inside a collapsed group.
 local component_keys = { "components", "visible_components" }
 
 ---@param new_state bufferline.State
 function M.set(new_state)
   for key, value in pairs(new_state) do
+    -- An omitted key means "keep". Callers pass vim.NIL to clear a field.
     if value == vim.NIL then value = nil end
     if vim.tbl_contains(component_keys, key) then
       value = filter_invisible(value --[=[@as bufferline.Component[]]=])

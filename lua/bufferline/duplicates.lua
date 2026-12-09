@@ -4,6 +4,8 @@ local lazy = require("bufferline.lazy")
 local config = lazy.require("bufferline.config") ---@module "bufferline.config"
 local utils = require("bufferline.utils") ---@module "bufferline.utils"
 
+-- Both collectors reset these tables before building a frame. Matching and
+-- rendering then share path parts, even if a buffer was renamed between frames.
 local duplicates = {}
 local paths = {}
 
@@ -19,7 +21,9 @@ local function path_parts(path)
   return paths[path]
 end
 
--- Match with the original leading/trailing components, including empty ones.
+-- Depth includes the filename. For a/src/init.lua and b/src/init.lua the first
+-- difference is at depth 3, so the label needs two parent directories. Keep
+-- empty path components in this comparison and cap the search at ten parts.
 local function distinguishing_depth(a, b)
   local left, right = path_parts(a), path_parts(b)
   local depth = 1

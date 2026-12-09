@@ -11,21 +11,9 @@ local fn = vim.fn
 local fmt = string.format
 local visibility = constants.visibility
 
---[[
------------------------------------------------------------------------------//
--- Models
------------------------------------------------------------------------------//
-This file contains all the different kinds of entities that are shown in the tabline
-They are all subtypes of Components which specifies the base interface for all types
-i.e.
-- A [component] - which is a function that returns the string to be rendered
-- A current method - to indicate if the entity is selected (if possible)
-- An end_component method - to indicate if the component represents the end of a block
-- [length] - the size of the string component minus highlights which don't render
-- [type] - a string enum representing the type of an entity
-
-* this list is not exhaustive
---]]
+-- Buffers, tabpages and group markers share the Component interface used by
+-- ui.tabline(). Layout reads length in screen cells. Once it knows which
+-- neighbors fit, it calls component(next_item) to obtain the styled segments.
 
 --- The base class that represents a visual tab in the tabline
 --- i.e. not necessarily representative of a vim tab or buffer
@@ -142,14 +130,14 @@ function Tabpage:current() return api.nvim_get_current_tabpage() == self.id end
 function Tabpage:visible() return api.nvim_get_current_tabpage() == self.id end
 
 --- @param depth number
---- @param formatter fun(string, number)
+--- @param formatter fun(path: string, depth: integer): string
 --- @return string
 function Tabpage:ancestor(depth, formatter)
   if self.duplicated == "element" then return "(duplicated) " end
   return self:__ancestor(depth, formatter)
 end
 
----@alias BufferComponent fun(index: integer, buf_count: integer): bufferline.Segment[]
+---@alias BufferComponent fun(next_item: bufferline.Component?): bufferline.Segment[]
 
 ---@type bufferline.Buffer
 local Buffer = Component:new({ type = "buffer" })
@@ -219,14 +207,15 @@ function Buffer:newly_opened(components) return not self:previously_opened(compo
 function Buffer:visible() return fn.bufwinnr(self.id) > 0 end
 
 --- @param depth integer
---- @param formatter fun(string, integer)
+--- @param formatter fun(path: string, depth: integer): string
 --- @return string
 function Buffer:ancestor(depth, formatter) return self:__ancestor(depth, formatter) end
 
 ---@type bufferline.Section
 local Section = {}
 
----Create a segment of tab views
+--- Track the entries and their combined width on one side of the active entry
+--- or in the active section itself. Layout updates both when it clips an entry.
 ---@param n bufferline.Section?
 ---@return bufferline.Section
 function Section:new(n)

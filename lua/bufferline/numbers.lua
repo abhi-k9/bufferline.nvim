@@ -67,6 +67,8 @@ local lower, raise = to_style(subscript_numbers), to_style(superscript_numbers)
 ---@param numbers numbers_opt
 ---@return string
 local function prefix(buffer, numbers)
+  -- The ordinal label retains the collector's numbering. A formatter can use
+  -- jump_position to follow the order after grouping, pinning and sorting.
   local ordinal = buffer.number_ordinal or buffer.ordinal
   if type(numbers) == "function" then
     local ok, number = pcall(numbers, {
