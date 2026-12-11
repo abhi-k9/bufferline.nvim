@@ -72,7 +72,7 @@ bash scripts/test.sh
 stylua --check --config-path=stylua.toml lua/ tests/
 ```
 
-CI runs the suite on Linux with Neovim 0.12.0 and 0.12.6 and checks formatting
+CI runs the suite on Linux with Neovim 0.12.0, 0.12.6 and 0.13.0 and checks formatting
 with StyLua 2.3.1. [CI workflow](.github/workflows/ci.yaml)
 
 For a redraw change, the parity probe checks the raw tabline and navigation

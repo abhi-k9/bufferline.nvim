@@ -32,7 +32,9 @@ jobs:
       fail-fast: false
       max-parallel: 2
       matrix:
-        neovim: [v0.12.0, v0.12.6]
+        # Keep the fork's minimum version and the tested 0.12 patch release
+        # covered alongside the host's 0.13 baseline.
+        neovim: [v0.12.0, v0.12.6, v0.13.0]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:

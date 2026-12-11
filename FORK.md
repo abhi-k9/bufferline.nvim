@@ -6,7 +6,7 @@ for [abhi-k9/nvim-config](https://github.com/abhi-k9/nvim-config). The base is
 authorship, README and GPL-3.0 license are retained. The diagnostic cache and its
 regressions were adapted from abhi-k9/nvim-config. No runtime dependency is added.
 
-The support target is Neovim >= 0.12.0; 0.12.0 and 0.12.6 were tested on Linux.
+The fork supports Neovim 0.12.0 and later. Linux CI covers 0.12.0, 0.12.6 and 0.13.0.
 The fork focuses on changes that serve nvim-config while maintaining upstream
 command, click and theming compatibility. The config owns safe deletion and its
 safe-close mappings.
@@ -57,8 +57,8 @@ The corresponding behavior is exercised in `tests/jump_positions_spec.lua`,
 The invalid-buffer guard proposed in [#963](https://github.com/akinsho/bufferline.nvim/pull/963)
 is covered by the pin implementation. [#1010](https://github.com/akinsho/bufferline.nvim/pull/1010)
 was deliberately not adopted: dropping all diagnostics at 1,024 items violates
-exact-count semantics. Neovim 0.13/nightly has not been validated. The nonnil branch is
-also covered by an injected API test; the tested 0.12 builds use the fallback.
+exact-count semantics. Neovim 0.13.0 exercises the native `vim.nonnil` API.
+Both 0.12 builds exercise the fallback, and an injected API test covers selection.
 
 ## Sessions and migration
 
