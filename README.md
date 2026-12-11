@@ -1,6 +1,5 @@
 > Maintenance fork for abhi-k9/nvim-config. See [FORK.md](FORK.md) for the
 > patch list, public APIs, validation, migration and upstream reconciliation.
-> The fork targets Neovim 0.12 and later.
 > To run the checkout, trace a redraw, or run the tests, start with the [contributor guide](CONTRIBUTING.md).
 > Based on [akinsho/bufferline.nvim](https://github.com/akinsho/bufferline.nvim).
 
@@ -46,7 +45,7 @@ It was inspired by a screenshot of DOOM Emacs using [centaur tabs](https://githu
 
 ## Requirements
 
-- Neovim 0.12 or later.
+- Neovim 0.12.0 or later, including 0.13. Linux CI tests 0.12.0, 0.12.6, and 0.13.0.
 - For filetype icons, install `nvim-tree/nvim-web-devicons` and use a [Nerd Font](https://github.com/ryanoasis/nerd-fonts). Filetype icons are optional.
 
 ## Installation

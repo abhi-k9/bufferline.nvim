@@ -1,4 +1,4 @@
-*bufferline.nvim*   For Neovim 0.12+
+*bufferline.nvim*   For Neovim 0.12+ (including 0.13)
 
 A snazzy bufferline for neovim written in lua
 
