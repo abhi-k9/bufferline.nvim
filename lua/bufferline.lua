@@ -140,12 +140,11 @@ local function setup_autocommands(conf)
   })
   if not options or vim.tbl_isempty(options) then return end
   if options.persist_buffer_sort then
-    if vim.fn.exists("##SessionLoadPre") == 1 then
-      api.nvim_create_autocmd("SessionLoadPre", {
-        group = BUFFERLINE_GROUP,
-        callback = function() vim.g[require("bufferline.constants").positions_key] = nil end,
-      })
-    end
+    -- Clear the old order before the next session restores its globals.
+    api.nvim_create_autocmd("SessionLoadPre", {
+      group = BUFFERLINE_GROUP,
+      callback = function() vim.g[require("bufferline.constants").positions_key] = nil end,
+    })
     api.nvim_create_autocmd("SessionLoadPost", {
       group = BUFFERLINE_GROUP,
       callback = M.restore_order,

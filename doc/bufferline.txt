@@ -188,11 +188,8 @@ for each option you want to set. Omitted options keep their defaults.
 ==============================================================================
 HOVER EVENTS                                           *bufferline-hover-events*
 
-You can configure bufferline to respond to hover events if you are using
-version 0.8 of neovim or higher. In order to enable this feature. You must
-first enable the |'mousemoveevent'| vim option and then add the item that you
-would like to hide/reveal on hover to your config and set `enable = true` i.e.
-NOTE: currently only hiding/revealing the buffer close icon is possible.
+Enable |'mousemoveevent'| and set `hover.enabled = true` to reveal the buffer
+close icon on hover. The close icon is currently the only supported item.
 >lua
     options = {
         hover = {
@@ -316,9 +313,8 @@ each entry combines diagnostics for the buffers shown in that tabpage.
 
                                               *bufferline-diagnostics-cache*
 With `diagnostics = "nvim_lsp"`, set `diagnostics_cache = true` to reuse exact
-per-buffer, per-namespace severity counts between redraws (Neovim >= 0.10).
-It defaults to false; older Neovim versions use the original getter. This is
-the supported replacement for config-level diagnostic getter overrides.
+per-buffer, per-namespace severity counts between redraws. The cache defaults
+to false. Enabling it replaces the need for config-level getter overrides.
 
 The cache seeds from all diagnostics, coalesces DiagnosticChanged events by
 buffer, and removes wiped buffers. Every read checks namespace/buffer enable

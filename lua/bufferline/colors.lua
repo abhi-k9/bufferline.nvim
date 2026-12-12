@@ -43,29 +43,6 @@ function M.color_is_bright(hex)
   return luminance > 0.5 -- if > 0.5 Bright colors, black font, otherwise Dark colors, white font
 end
 
--- The fork uses nvim_get_hl on supported versions. Resolve links to obtain
--- the actual colors used as defaults for bufferline's highlights.
-local new_hl_api = api.nvim_get_hl ~= nil
-local get_hl = function(name, use_cterm)
-  if new_hl_api then
-    local hl = api.nvim_get_hl(0, { name = name, link = false })
-    if use_cterm then
-      hl.fg, hl.bg = hl.ctermfg, hl.ctermbg
-    end
-    return hl
-  end
-  ---@diagnostic disable-next-line: undefined-field
-  return api.nvim_get_hl_by_name(name, not use_cterm)
-end
-
--- Map of nvim_get_hl() highlight attributes (new API) to
--- nvim_get_hl_by_name() highlight attributes (old API).
-local hl_color_attrs = {
-  fg = "foreground",
-  bg = "background",
-  sp = "special",
-}
-
 ---@alias GetColorOpts { name: string, attribute: "fg" | "bg" | "sp", fallback: GetColorOpts?, not_match: string?, cterm: boolean? }
 --- parses the GUI hex color code (or cterm color number) from the given hl_name
 --- color number (0-255) is returned if cterm is set to true in opts
@@ -75,20 +52,16 @@ local hl_color_attrs = {
 function M.get_color(opts)
   local name, attribute, fallback, not_match, cterm =
     opts.name, opts.attribute, opts.fallback, opts.not_match, opts.cterm
-  if not new_hl_api then attribute = hl_color_attrs[attribute] end
-
-  -- try and get hl from name
-  local success, hl = pcall(get_hl, name, cterm)
+  -- Resolve links before reading the palette. Terminal colors use separate
+  -- numeric fields even when the same group also defines RGB colors.
+  local success, hl = pcall(api.nvim_get_hl, 0, { name = name, link = false })
+  if cterm and (attribute == "fg" or attribute == "bg") then attribute = "cterm" .. attribute end
   if success and hl and hl[attribute] then
     if cterm then return hl[attribute] end
     -- convert from decimal color value to hex (e.g. 14257292 => "#D98C8C")
     local hex = ("#%06x"):format(hl[attribute])
     if not not_match or not_match ~= hex then return hex end
   end
-  --- NOTE: in case of cterm, nvim_get_hl_by_name may return incorrect color
-  ---  numbers (but still < 256) for some highlight groups like TabLine,
-  ---  but return correct numbers for groups like DevIconPl. this problem
-  ---  does not happen for gui colors.
 
   if cterm then return end -- no fallback for cterm colors
   if fallback and type(fallback) == "string" then return fallback end -- basic fallback

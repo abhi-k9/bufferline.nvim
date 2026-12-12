@@ -58,19 +58,9 @@ local mt = {
   __index = function(_, _) return { count = 0, level = nil } end,
 }
 
-local is_valid_version = fn.has("nvim-0.5") > 0
-
 local function is_disabled(diagnostics)
-  if
-    not diagnostics
-    or not vim.tbl_contains({ "nvim_lsp", "coc" }, diagnostics)
-    -- check if the current nvim version is one that will have either vim.diagnostics or vim.lsp.diagnostics
-    or (diagnostics == "nvim_lsp" and not is_valid_version)
-    or (diagnostics == "coc" and vim.g.coc_service_initialized ~= 1)
-  then
-    return true
-  end
-  return false
+  if diagnostics == "coc" then return vim.g.coc_service_initialized ~= 1 end
+  return diagnostics ~= "nvim_lsp"
 end
 
 local function is_insert() -- insert or replace
@@ -78,21 +68,12 @@ local function is_insert() -- insert or replace
   return mode == "i" or mode == "ic" or mode == "ix" or mode == "R" or mode == "Rc" or mode == "Rx"
 end
 
-local function diagnostic_is_enabled(d)
-  if vim.fn.has("nvim-0.10") == 1 then
-    return vim.diagnostic.is_enabled({ ns_id = d.namespace, bufnr = d.bufnr })
-  else
-    -- neovim 0.9.x
-    return not (vim.diagnostic.is_disabled and vim.diagnostic.is_disabled(d.bufnr, d.namespace))
-  end
-end
-
 local get_diagnostics = {
   nvim_lsp = function()
     local results = {}
     local diagnostics = vim.diagnostic.get()
     for _, d in pairs(diagnostics) do
-      if diagnostic_is_enabled(d) then
+      if vim.diagnostic.is_enabled({ ns_id = d.namespace, bufnr = d.bufnr }) then
         if not results[d.bufnr] then results[d.bufnr] = {} end
         table.insert(results[d.bufnr], d)
       end
@@ -164,7 +145,7 @@ function M.get(opts)
   if is_insert() and not update_nvim and not update_coc then
     return setmetatable(last_diagnostics_result[opts.diagnostics] or {}, mt)
   end
-  if opts.diagnostics == "nvim_lsp" and opts.diagnostics_cache and vim.diagnostic.is_enabled then
+  if opts.diagnostics == "nvim_lsp" and opts.diagnostics_cache then
     local result = require("bufferline.diagnostic_cache").get()
     last_diagnostics_result.nvim_lsp = result
     return result

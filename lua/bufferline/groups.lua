@@ -7,8 +7,6 @@ local commands = lazy.require("bufferline.commands") ---@module "bufferline.comm
 local state = lazy.require("bufferline.state") ---@module "bufferline.state"
 local C = lazy.require("bufferline.constants") ---@module "bufferline.constants"
 
-local fn = vim.fn
-
 ----------------------------------------------------------------------------------------------------
 -- CONSTANTS
 ----------------------------------------------------------------------------------------------------
@@ -315,12 +313,10 @@ function M.setup(conf)
   local group = api.nvim_create_augroup("BufferlinePins", { clear = true })
   -- Neovim 0.12 session files emit this before restoring globals. A session
   -- without pin metadata must not inherit the previous session's global.
-  if fn.exists("##SessionLoadPre") == 1 then
-    api.nvim_create_autocmd("SessionLoadPre", {
-      group = group,
-      callback = function() vim.g[PINNED_KEY] = nil end,
-    })
-  end
+  api.nvim_create_autocmd("SessionLoadPre", {
+    group = group,
+    callback = function() vim.g[PINNED_KEY] = nil end,
+  })
   api.nvim_create_autocmd("SessionLoadPost", { group = group, callback = M.restore_pins })
   api.nvim_create_autocmd("BufWipeout", {
     group = group,

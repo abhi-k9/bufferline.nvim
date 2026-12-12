@@ -12,6 +12,16 @@ describe("Colors:", function()
   end)
 
   describe("get_color - ", function()
+    it("resolves linked highlights with separate RGB and terminal colors", function()
+      vim.api.nvim_set_hl(0, hl1, { fg = "#123456", bg = "#abcdef", ctermfg = 0, ctermbg = 42 })
+      local link = "BufferLineTestLink"
+      vim.api.nvim_set_hl(0, link, { link = hl1 })
+      assert.equals("#123456", colors.get_color({ name = link, attribute = "fg" }))
+      assert.equals("#abcdef", colors.get_color({ name = link, attribute = "bg" }))
+      assert.equals(0, colors.get_color({ name = link, attribute = "fg", cterm = true }))
+      assert.equals(42, colors.get_color({ name = link, attribute = "bg", cterm = true }))
+    end)
+
     it("should correctly derive normal color", function()
       local norm_fg = colors.get_color({ name = "Normal", attribute = "fg" })
       assert.is_truthy(norm_fg)

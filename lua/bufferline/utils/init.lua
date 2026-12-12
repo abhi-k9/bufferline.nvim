@@ -10,8 +10,6 @@ local M = {}
 local fn, api = vim.fn, vim.api
 local strwidth = api.nvim_strwidth
 
-local is_version_11 = fn.has("nvim-0.11") == 1
-
 function M.is_test()
   ---@diagnostic disable-next-line: undefined-global
   return __TEST
@@ -295,12 +293,9 @@ function M.truncate_name(name, word_limit)
   return truncate_by_cell(name, word_limit - 1) .. constants.ELLIPSIS
 end
 
----@diagnostic disable: deprecated
--- Neovim has used several names for its array predicates. Session readers use
--- this shared check before treating a decoded JSON table as a list.
-M.is_list = vim.isarray or vim.islist or vim.tbl_isarray or vim.tbl_islist
+-- Optional UI segments can leave holes in the array before filtering.
+M.is_list = vim.isarray
 
----@diagnostic disable: deprecated
-function M.tbl_flatten(t) return is_version_11 and vim.iter(t):flatten(math.huge):totable() or vim.tbl_flatten(t) end
+function M.tbl_flatten(t) return vim.iter(t):flatten(math.huge):totable() end
 
 return M

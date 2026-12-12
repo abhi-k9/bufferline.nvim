@@ -1,7 +1,6 @@
 ---@diagnostic disable: param-type-mismatch
 local fn, api, map = vim.fn, vim.api, vim.keymap.set
 local AUGROUP = api.nvim_create_augroup("BufferLineHover", { clear = true })
-local version = vim.version()
 
 local modes = { "n", "x", "s", "o", "i" }
 local mouse_move
@@ -54,7 +53,7 @@ function M.setup(conf)
     require("bufferline.state").set({ hovered = vim.NIL })
   end
 
-  if not opts.enabled or version.minor < 8 or not vim.o.mousemoveevent then return end
+  if not opts.enabled or not vim.o.mousemoveevent then return end
   mouse_move = function()
     cancel_timer()
     local pending

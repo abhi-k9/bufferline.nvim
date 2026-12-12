@@ -9,10 +9,7 @@ end
 function M.load(plugin)
   local name = plugin:match(".*/(.*)")
   local package_root = M.root(".tests/site/pack/deps/start/")
-  assert(
-    (vim.uv or vim.loop).fs_stat(package_root .. name),
-    "Run bash scripts/bootstrap-tests.sh first: missing " .. plugin
-  )
+  assert(vim.uv.fs_stat(package_root .. name), "Run bash scripts/bootstrap-tests.sh first: missing " .. plugin)
 end
 
 function M.setup()
