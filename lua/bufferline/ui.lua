@@ -15,6 +15,10 @@ local custom_area = lazy.require("bufferline.custom_area") ---@module "bufferlin
 local offset = lazy.require("bufferline.offset") ---@module "bufferline.offset"
 local state = lazy.require("bufferline.state") ---@module "bufferline.state"
 
+local layout = require("bufferline.layout")
+local segment = require("bufferline.segments")
+local get_component_size, set_id, has_text = segment.width, segment.set_id, segment.has_text
+
 local M = {}
 
 local api = vim.api
@@ -25,6 +29,7 @@ local sep_chars = constants.sep_chars
 -- larger than their display width. So we use nvim's strwidth
 local strwidth = vim.api.nvim_strwidth
 local padding = constants.padding
+local visibility = constants.visibility
 
 local components = {
   id = {
@@ -57,51 +62,20 @@ end
 ---@param opts HoverOpts
 function M.on_hover_over(_, opts)
   local mouse_pos, pos = opts.cursor_pos, state.left_offset_size
-  for _, item in pairs(state.visible_components) do
-    -- This value can be incorrect as truncation markers might push things off center
+  -- screencol is one-based. Group markers occupy cells without becoming
+  -- hover targets, and the blank fill area must clear any prior hover.
+  for _, item in ipairs(state.visible_items) do
     local next_pos = pos + item.length
-    if mouse_pos >= pos and mouse_pos <= next_pos then return set_hover_state(item) end
+    if mouse_pos > pos and mouse_pos <= next_pos then
+      if item.focusable ~= false then return set_hover_state(item) end
+      break
+    end
     pos = next_pos
   end
+  if state.hovered then set_hover_state(vim.NIL) end
 end
 
 function M.on_hover_out() set_hover_state(vim.NIL) end
-
----@param component bufferline.Segment?
----@param id string
----@return bufferline.Segment?
-local function set_id(component, id)
-  if component then
-    component.attr = component.attr or {}
-    component.attr.__id = id
-  end
-  return component
-end
-
-local function get_id(component) return component and component.attr and component.attr.__id end
-
------------------------------------------------------------------------------//
--- Context
------------------------------------------------------------------------------//
----@type bufferline.RenderContext
-local Context = {}
-
----@param ctx bufferline.RenderContext
----@return bufferline.RenderContext
-function Context:new(ctx)
-  assert(ctx.tab, "A tab view entity is required to create a context")
-  self.tab = ctx.tab
-  self.__index = self
-  return setmetatable(ctx, self)
-end
-
------------------------------------------------------------------------------//
----@param s bufferline.Segment?
----@return boolean
-local function has_text(s)
-  if s == nil or s.text == nil or s.text == "" then return false end
-  return true
-end
 
 ---@param parts bufferline.Segment[]
 ---@return bufferline.Segment[]
@@ -112,19 +86,6 @@ local function filter_invalid(parts)
   end
   return result
 end
-
----@param segments bufferline.Segment[]
----@return integer
-local function get_component_size(segments)
-  assert(utils.is_list(segments), "Segments must be a list")
-  local sum = 0
-  for _, s in pairs(segments) do
-    if has_text(s) then sum = sum + strwidth(tostring(s.text)) end
-  end
-  return sum
-end
-
-local function get_marker_size(count, element_size) return count > 0 and strwidth(tostring(count)) + element_size or 0 end
 
 -- A batch of diagnostic or hover events needs one scheduled redraw. Clear the
 -- flag before drawing so events raised during that redraw can request another.
@@ -172,9 +133,10 @@ end
 
 ---@param options bufferline.Options
 ---@param hls bufferline.Highlights
+---@param tab_count integer
 ---@return bufferline.Segment[]
-local function get_tab_close_button(options, hls)
-  if options.show_close_icon and (#vim.api.nvim_list_tabpages() > 1) then
+local function get_tab_close_button(options, hls, tab_count)
+  if options.show_close_icon and tab_count > 1 then
     return {
       {
         text = padding .. options.close_icon .. padding,
@@ -186,35 +148,11 @@ local function get_tab_close_button(options, hls)
   return {}
 end
 
----@param items bufferline.Component[]
----@return bufferline.Section
----@return bufferline.Section
----@return bufferline.Section
-local function get_sections(items)
-  local Section = require("bufferline.models").Section
-  local current = Section:new()
-  local before = Section:new()
-  local after = Section:new()
-
-  for _, tab_view in ipairs(items) do
-    if not tab_view.hidden then
-      if tab_view:current() then
-        current:add(tab_view)
-      elseif current.length == 0 then -- We haven't reached the current buffer yet
-        before:add(tab_view)
-      else
-        after:add(tab_view)
-      end
-    end
-  end
-  return before, current, after
-end
-
 ---@param ctx bufferline.RenderContext
 ---@param length number
 ---@return bufferline.Segment?, bufferline.Segment?
 local function add_space(ctx, length)
-  local options = config.options
+  local options = ctx.options
   local curr_hl = ctx.current_highlights
   local left_size, right_size = 0, 0
   local icon = options.buffer_close_icon
@@ -236,15 +174,16 @@ end
 
 --- @param buffer bufferline.TabElement
 --- @param hl_defs bufferline.Highlights
+--- @param vis bufferline.Visibility
 --- @return bufferline.Segment?
-local function get_icon(buffer, hl_defs)
+local function get_icon(buffer, hl_defs, vis)
   local icon = buffer.icon
   local original_hl = buffer.icon_highlight
 
   if not icon or icon == "" then return end
   if not original_hl or original_hl == "" then return { text = icon } end
 
-  local icon_hl = highlights.set_icon_highlight(buffer:visibility(), hl_defs, original_hl)
+  local icon_hl = highlights.set_icon_highlight(vis, hl_defs, original_hl)
   return { text = icon, highlight = icon_hl, attr = { text = "%*" } }
 end
 
@@ -252,7 +191,10 @@ end
 ---@param style string
 ---@return boolean
 local function is_slant(style)
-  return vim.tbl_contains({ sep_names.slant, sep_names.padded_slant, sep_names.slope, sep_names.padded_slope }, style)
+  return style == sep_names.slant
+    or style == sep_names.padded_slant
+    or style == sep_names.slope
+    or style == sep_names.padded_slope
 end
 
 --- "▍" "░"
@@ -270,13 +212,17 @@ end
 --- @param buf_id number
 --- @return bufferline.Segment?
 local function get_close_icon(buf_id, context)
-  local options = config.options
-  if options.hover.enabled and not context.tab:current() and vim.tbl_contains(options.hover.reveal, "close") then
+  local options = context.options
+  if not options.show_buffer_close_icons then return end
+  if
+    options.hover.enabled
+    and context.visibility ~= visibility.SELECTED
+    and vim.tbl_contains(options.hover.reveal, "close")
+  then
     if not state.hovered or state.hovered.id ~= context.tab.id then return end
   end
   local buffer_close_icon = options.buffer_close_icon
   local close_button_hl = context.current_highlights.close_button
-  if not options.show_buffer_close_icons then return end
   return M.make_clickable("handle_close", buf_id, {
     text = buffer_close_icon,
     highlight = close_button_hl,
@@ -287,19 +233,20 @@ end
 --- @return bufferline.Segment?
 local function add_indicator(context)
   local element = context.tab
-  local hl = config.highlights
+  local hl = context.highlights or config.highlights
   local curr_hl = context.current_highlights
-  local options = config.options
+  local options = context.options or config.options
   local style = options.separator_style
   local symbol, highlight = padding, nil
 
   if is_slant(style) then return { text = symbol, highlight = highlight } end
 
-  local is_current = element:current()
+  local vis = context.visibility or element:visibility()
+  local is_current = vis == visibility.SELECTED
 
   symbol = is_current and options.indicator.icon or symbol
   highlight = is_current and hl.indicator_selected.hl_group
-    or element:visible() and hl.indicator_visible.hl_group
+    or vis == visibility.INACTIVE and hl.indicator_visible.hl_group
     or curr_hl.buffer
 
   if options.indicator.style ~= "icon" then return { text = padding, highlight = highlight } end
@@ -313,11 +260,11 @@ end
 --- @return bufferline.Segment?
 local function add_icon(context)
   local element = context.tab
-  local options = config.options
+  local options = context.options
   if context.is_picking and element.letter then
     return pick.component(context)
   elseif options.show_buffer_icons and element.icon then
-    return get_icon(element, config.highlights)
+    return get_icon(element, context.highlights, context.visibility)
   end
 end
 
@@ -328,27 +275,28 @@ end
 local function add_suffix(context)
   local element = context.tab
   local hl = context.current_highlights
-  local symbol = config.options.modified_icon
-  -- If the buffer is modified add an icon, if it isn't pad
-  -- the buffer so it doesn't "jump" when it becomes modified i.e. due
-  -- to the sudden addition of a new character
-  local modified = {
+  if not element.modified then
+    local close = get_close_icon(element.id, context)
+    if close then return close end
+  end
+  -- Reserve the modified glyph's cells when a hidden close button leaves
+  -- the suffix empty, so an edit doesn't shift the other labels.
+  local symbol = context.options.modified_icon
+  return {
     text = element.modified and symbol or string.rep(padding, strwidth(symbol)),
     highlight = element.modified and hl.modified or nil,
   }
-  local close = get_close_icon(element.id, context)
-  return not element.modified and close or modified
 end
 
---- TODO: We increment the buffer length by the separator although the final
---- buffer will not have a separator so we are technically off by 1
+--- Reserve both separators while measuring. A non-slanted final entry
+--- drops its trailing separator once the visible neighbors are known.
 --- @param context bufferline.RenderContext
 --- @return bufferline.Segment?, bufferline.Segment
 local function add_separators(context)
-  local hl = config.highlights
-  local options = config.options
+  local hl = context.highlights
+  local options = context.options
   local style = options.separator_style
-  local focused = context.tab:current() or context.tab:visible()
+  local focused = context.visibility ~= visibility.NONE
   local right_sep, left_sep = get_separator(focused, style)
   local sep_hl = is_slant(style) and context.current_highlights.separator or hl.separator.hl_group
 
@@ -363,8 +311,8 @@ end
 ---@param context bufferline.RenderContext
 ---@return number
 local function get_max_length(context)
-  local modified = config.options.modified_icon
-  local options = config.options
+  local options = context.options or config.options
+  local modified = options.modified_icon
   local element = context.tab
   local icon_size = strwidth(element.icon)
   local padding_size = strwidth(padding) * 2
@@ -401,7 +349,7 @@ local function create_renderer(left_separator, right_separator, component)
     -- if using the non-slanted tab style then we must check if the component is at the end of
     -- of a section e.g. the end of a group and if so it should not be wrapped with separators
     -- as it can use those of the next item
-    if not is_slant(config.options.separator_style) and next_item and next_item:is_end() then return component end
+    if not left_separator and next_item and next_item:is_end() then return component end
 
     if left_separator then
       table.insert(component, 1, left_separator)
@@ -456,7 +404,7 @@ local function compact_element(ctx, number, diagnostic, name, width)
   if ctx.is_picking then add_detail(element.letter, hl.pick) end
   if number then add_detail(tostring(number.text), number.highlight) end
   append(label, hl.buffer)
-  if element.modified then add_detail(config.options.modified_icon, hl.modified) end
+  if element.modified then add_detail(ctx.options.modified_icon, hl.modified) end
   if has_text(diagnostic) then
     local summary = element.diagnostics
     local severity = summary.level
@@ -496,16 +444,27 @@ local function get_tab_indicator(tab_indicators, options)
   return items, length
 end
 
+---@return bufferline.Frame
+function M.new_frame() return { options = config.options, highlights = config.highlights, cache = {} } end
+
 --- @param current_state bufferline.State
 --- @param element bufferline.TabElement
+--- @param frame? bufferline.Frame
 --- @return bufferline.TabElement
-function M.element(current_state, element)
-  local curr_hl = highlights.for_element(element)
-  local ctx = Context:new({
+function M.element(current_state, element, frame)
+  frame = frame or M.new_frame()
+  -- Visibility can query Neovim windows. Resolve it once for all the segments
+  -- in this frame, and never keep it on the long-lived buffer model.
+  local vis = element:visibility()
+  local curr_hl = highlights.for_element(element, vis, frame)
+  local ctx = {
     tab = element,
+    visibility = vis,
+    options = frame.options,
+    highlights = frame.highlights,
     current_highlights = curr_hl,
     is_picking = current_state.is_picking,
-  })
+  }
 
   local duplicate_prefix = duplicates.component(ctx)
   local group_item = element.group and groups.component(ctx) or nil
@@ -544,134 +503,11 @@ function M.element(current_state, element)
   element.component = create_renderer(left, right, component)
   -- NOTE: we must count the size of the separators here although we do not
   -- add them yet, since by the time they are added the component will already have rendered
-  element.length = get_component_size(filter_invalid({ left, right, unpack(component) }))
-  if config.options.compact and element:current() then
+  element.length = get_component_size(component) + get_component_size({ left, right })
+  if frame.options.compact and vis == visibility.SELECTED then
     element.render_compact = function(name, width) return compact_element(ctx, number_item, diagnostic, name, width) end
   end
   return element
-end
-
--- The extends field means that the components highlights should be applied
--- to another with a matching ID. This function does an initial scan of the component
--- parts and updates the highlights for any part that has an extension.
----@param component bufferline.Segment[]
----@return bufferline.Segment[]
-local function extend_highlight(component)
-  local locations, extension_map = {}, {}
-  for index, part in pairs(component) do
-    local id = get_id(part)
-    if id then locations[id] = index end
-    local extends = vim.tbl_get(part, "attr", "extends")
-    if extends then
-      for _, target in pairs(extends) do
-        extension_map[target.id] = target.highlight or part.highlight
-      end
-    end
-  end
-  for id, hl in pairs(extension_map) do
-    local target = component[locations[id]]
-    if target then target.highlight = hl end
-  end
-  return component
-end
-
---- Takes a list of Segments of the shape {text = <text>, highlight = <hl>, attr = <table>}
---- and converts them into an nvim tabline format string i.e. `%#HL#text`. It handles cases
---- like applying global or local attributes like click handlers. As well as extending highlights
----@param component bufferline.Segment[]
-local function to_tabline_str(component)
-  component = component or {}
-  local str = {}
-  local globals = {}
-  extend_highlight(component)
-  for _, part in ipairs(component) do
-    local attr = part.attr
-    if attr and attr.global then table.insert(globals, { attr.prefix or "", attr.suffix or "" }) end
-    local hl = highlights.hl(part.highlight)
-    local content = part.text or ""
-    if attr and attr.escape then content = content:gsub("%%", "%%%%") end
-    table.insert(str, {
-      hl,
-      ((attr and not attr.global) and attr.prefix or ""),
-      content,
-      ((attr and not attr.global) and attr.suffix or ""),
-    })
-  end
-  for _, attr in ipairs(globals) do
-    table.insert(str, 1, attr[1])
-    table.insert(str, #str + 1, attr[2])
-  end
-  return table.concat(utils.tbl_flatten(str))
-end
-
---- Drop the outermost item on the wider side and remeasure with its truncation
---- marker. The active section stays intact. If that section alone is too wide,
---- the ordinary layout returns no entries. tabline() handles compact mode first.
----@param before bufferline.Section
----@param current bufferline.Section
----@param after bufferline.Section
----@param available_width number
----@param marker table
----@param visible bufferline.Component[]
----@return bufferline.Segment[][]
----@return table
----@return bufferline.Buffer[]
-local function truncate(before, current, after, available_width, marker, visible)
-  visible = visible or {}
-
-  local left_trunc_marker = get_marker_size(marker.left_count, marker.left_element_size)
-  local right_trunc_marker = get_marker_size(marker.right_count, marker.right_element_size)
-
-  local markers_length = left_trunc_marker + right_trunc_marker
-  local total_length = before.length + current.length + after.length + markers_length
-
-  if available_width >= total_length then
-    local items = {}
-    visible = utils.merge_lists(before.items, current.items, after.items)
-    for index, item in ipairs(visible) do
-      table.insert(items, item.component(visible[index + 1]))
-    end
-    return items, marker, visible
-  -- if we aren't even able to fit the current buffer into the
-  -- available space that means the window is really narrow
-  -- so don't show anything
-  elseif available_width < current.length then
-    return {}, marker, visible
-  else
-    if before.length >= after.length then
-      before:drop(1)
-      marker.left_count = marker.left_count + 1
-    else
-      after:drop(#after.items)
-      marker.right_count = marker.right_count + 1
-    end
-    -- drop the markers if the window is too narrow
-    -- this assumes we have dropped both before and after
-    -- sections since if the space available is this small
-    -- we have likely removed these
-    if (current.length + markers_length) > available_width then
-      marker.left_count = 0
-      marker.right_count = 0
-    end
-    return truncate(before, current, after, available_width, marker, visible)
-  end
-end
-
----@param list bufferline.Segment[][]
-local function join(list)
-  local str = ""
-  for _, item in pairs(list) do
-    str = str .. to_tabline_str(item)
-  end
-  return str
-end
-
---- Get the width of statusline/tabline format string
----@vararg string
----@return integer
-local function statusline_str_width(...)
-  local str = table.concat({ ... }, "")
-  return api.nvim_eval_statusline(str, { use_tabline = true }).width
 end
 
 ---@class BufferlineTablineData
@@ -681,16 +517,17 @@ end
 ---@field segments bufferline.Segment[][]
 ---@field visible_components bufferline.TabElement[]
 
---- TODO: All components should return Segment[] that are then combined in one go into a tabline
 --- @param items bufferline.Component[]
---- @param tab_indicators bufferline.Segment[]
+--- @param tab_indicators table[]
+--- @param tab_count integer
+--- @param active? bufferline.TabElement
 --- @return BufferlineTablineData
-function M.tabline(items, tab_indicators)
+function M.tabline(items, tab_indicators, tab_count, active)
   local options = config.options
   local hl = config.highlights
   local right_align = { { highlight = hl.fill.hl_group, text = "%=" } }
 
-  local tab_close_button = get_tab_close_button(options, hl)
+  local tab_close_button = get_tab_close_button(options, hl, tab_count)
   local tab_close_button_length = get_component_size(tab_close_button)
 
   local tab_indicator_segments, tab_indicator_length = get_tab_indicator(tab_indicators, options)
@@ -703,7 +540,7 @@ function M.tabline(items, tab_indicators)
   local right_element_size = utils.measure(max_padding, right_trunc_icon, max_padding)
 
   local offsets = offset.get()
-  local custom_area_size, left_area, right_area = custom_area.get()
+  local custom_area_size, left_area, right_area, left_width, right_width = custom_area.get()
 
   local available_width = vim.o.columns
     - custom_area_size
@@ -711,15 +548,14 @@ function M.tabline(items, tab_indicators)
     - tab_indicator_length
     - tab_close_button_length
 
-  local before, current, after = get_sections(items)
+  local before, current, after = layout.sections(items, active)
   local segments, marker, visible_components
-  local active = current.items[1]
   if active and active.render_compact and current.length > available_width then
     local name = active.name == "" and "[No Name]" or vim.fn.strtrans(active.name)
     local width = vim.o.columns - custom_area_size - offsets.total_size
     if width < math.min(strwidth(name), vim.o.columns) then
       offsets = { left = "", right = "", left_size = 0, right_size = 0 }
-      left_area, right_area = "", ""
+      left_area, right_area, left_width, right_width = "", "", 0, 0
       width = vim.o.columns
     end
     local compact = active.render_compact(name, width)
@@ -727,7 +563,7 @@ function M.tabline(items, tab_indicators)
     segments, marker, visible_components = { compact }, { left_count = 0, right_count = 0 }, { active }
     tab_indicator_segments, tab_close_button = {}, {}
   else
-    segments, marker, visible_components = truncate(before, current, after, available_width, {
+    segments, marker, visible_components = layout.clip(before, current, after, available_width, {
       left_count = 0,
       right_count = 0,
       left_element_size = left_element_size,
@@ -735,28 +571,37 @@ function M.tabline(items, tab_indicators)
     })
   end
 
+  if options.hover.enabled then
+    -- Use the actual separator widths after clipping for mouse hit testing.
+    for index, item in ipairs(visible_components) do
+      item.length = get_component_size(segments[index])
+    end
+  end
+
   local marker_hl = hl.trunc_marker.hl_group
   local left_marker = get_trunc_marker(left_trunc_icon, marker_hl, marker_hl, marker.left_count)
   local right_marker = get_trunc_marker(right_trunc_icon, marker_hl, marker_hl, marker.right_count)
 
-  local core = join(
-    utils.merge_lists(
-      { left_marker },
-      segments,
-      { right_marker, right_align },
-      tab_indicator_segments,
-      { tab_close_button }
-    )
-  )
+  -- Custom areas already contain formatted tabline text. Append each part in
+  -- display order, then allocate the final string once.
+  local out = { offsets.left, left_area }
+  segment.append(out, left_marker)
+  for _, parts in ipairs(segments) do
+    segment.append(out, parts)
+  end
+  segment.append(out, right_marker)
+  segment.append(out, right_align)
+  for _, parts in ipairs(tab_indicator_segments) do
+    segment.append(out, parts)
+  end
+  segment.append(out, tab_close_button)
+  out[#out + 1] = right_area
+  out[#out + 1] = offsets.right
+  local tabline = table.concat(out)
 
-  --- NOTE: the custom areas are essentially mini tablines a user can define so they can't
-  --- be safely converted to segments so they are concatenated to string and joined with
-  --- the rest of the tabline
-  local tabline = utils.join(offsets.left, left_area, core, right_area, offsets.right)
-
-  local left_offset_size = offsets.left_size + statusline_str_width(left_area)
+  local left_offset_size = offsets.left_size + left_width
   local left_marker_size = left_marker and get_component_size(left_marker) or 0
-  local right_offset_size = offsets.right_size + statusline_str_width(right_area)
+  local right_offset_size = offsets.right_size + right_width
   local right_marker_size = right_marker and get_component_size(right_marker) or 0
 
   return {
@@ -772,7 +617,11 @@ M.get_component_size = get_component_size
 M.components = components
 
 if utils.is_test() then
-  M.to_tabline_str = to_tabline_str
+  M.to_tabline_str = function(parts)
+    local out = {}
+    segment.append(out, parts)
+    return table.concat(out)
+  end
   M.set_id = set_id
   M.add_indicator = add_indicator
   M.get_name = get_name

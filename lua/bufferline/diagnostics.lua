@@ -166,7 +166,7 @@ end
 ---@param context bufferline.RenderContext
 ---@return bufferline.Segment?
 function M.component(context)
-  local opts = config.options
+  local opts = context.options or config.options
   if is_disabled(opts.diagnostics) then return end
 
   local user_indicator = opts.diagnostics_indicator

@@ -9,7 +9,7 @@ local config = require("bufferline.config")
 
 ---@alias number_helper fun(num: number): string
 ---@alias numbers_func fun(opts: NumbersFuncOpts): string
----@alias numbers_opt '"buffer_id"' | '"ordinal"' | '"both"' | numbers_func
+---@alias numbers_opt 'none' | 'buffer_id' | 'ordinal' | 'both' | numbers_func
 
 local M = {}
 
@@ -91,7 +91,7 @@ end
 --- @return bufferline.Segment?
 function M.component(context)
   local element = context.tab
-  local options = config.options
+  local options = context.options or config.options
   if options.numbers == "none" then return end
   local number_prefix = prefix(element, options.numbers)
   if not number_prefix then return end

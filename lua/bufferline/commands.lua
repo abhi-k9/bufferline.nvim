@@ -73,15 +73,6 @@ local function handle_close(id)
 end
 
 ---@param id number
-local function delete_element(id)
-  if config:is_tabline() then
-    utils.close_tab(id)
-  else
-    handle_close(id)
-  end
-end
-
----@param id number
 function M.handle_win_click(id)
   local win_id = vim.fn.bufwinid(id)
   vim.fn.win_gotoid(win_id)
@@ -269,34 +260,35 @@ function M.get_elements()
   }
 end
 
----@alias Direction "'left'" | "'right'"
----Close all elements to the left or right of the current buffer
----@param direction Direction
-function M.close_in_direction(direction)
+---@alias Direction 'left' | 'right'
+-- A close callback may switch tabs, unlist another buffer or call setup().
+-- Recheck each target before invoking the next action. A buffer number must
+-- never become a tab handle halfway through the loop.
+local function close_matching(direction)
   local index = M.get_current_element_index(state)
   if not index then return end
-  local length = #state.components
-  if not (index == length and direction == "right") and not (index == 1 and direction == "left") then
-    local start = direction == "left" and 1 or index + 1
-    local _end = direction == "left" and index - 1 or length
-    for _, item in ipairs(vim.list_slice(state.components, start, _end)) do
-      delete_element(item.id)
+  local options = config.options
+  local tabs = config:is_tabline()
+  for i, item in ipairs(vim.list_slice(state.components)) do
+    if config.options ~= options then break end
+    local wanted = (not direction and i ~= index)
+      or (direction == "left" and i < index)
+      or (direction == "right" and i > index)
+    if wanted then
+      if tabs and api.nvim_tabpage_is_valid(item.id) then
+        handle_close(item.id)
+      elseif not tabs and api.nvim_buf_is_valid(item.id) and vim.bo[item.id].buflisted then
+        handle_close(item.id)
+      end
     end
   end
   ui.refresh()
 end
 
---Close other buffers
-function M.close_others()
-  local index = M.get_current_element_index(state)
-  if not index then return end
+---@param direction Direction
+function M.close_in_direction(direction) close_matching(direction) end
 
-  local targets = vim.list_slice(state.components)
-  for i, item in ipairs(targets) do
-    if i ~= index then delete_element(item.id) end
-  end
-  ui.refresh()
-end
+function M.close_others() close_matching() end
 
 --- sorts all elements
 --- @param sort_by (string|function)?

@@ -48,7 +48,11 @@ function MockBuffer:current() return if_nil(self._is_current, true) end
 
 function MockBuffer:as_element() return self end
 
-function MockBuffer:visibility() return if_nil(self._visiblity, 0) end
+function MockBuffer:visibility()
+  local visibility = require("bufferline.constants").visibility
+  if self:current() then return visibility.SELECTED end
+  return self:visible() and visibility.INACTIVE or visibility.NONE
+end
 
 function MockBuffer:visible() return if_nil(self._is_visible, true) end
 

@@ -16,9 +16,9 @@ local fmt = string.format
 local function create_hl(index, side, section, bg)
   if section.link then return highlights.hl(section.link) end
   local name = fmt("BufferLine%sCustomAreaText%d", side:gsub("^%l", string.upper), index)
-  section.bg = section.bg or bg
-  section.default = true -- Let an existing colorscheme definition take precedence.
-  highlights.set(name, section)
+  -- Callbacks may reuse this table across colorscheme changes.
+  local attrs = vim.tbl_extend("force", section, { bg = section.bg or bg, default = true })
+  highlights.set(name, attrs)
   return highlights.hl(name)
 end
 
@@ -35,8 +35,10 @@ end
 ---@return integer
 ---@return string
 ---@return string
+---@return integer left_width
+---@return integer right_width
 function M.get()
-  local size = 0
+  local left_width, right_width = 0, 0
   local left = ""
   local right = ""
   ---@type table<string,function>
@@ -45,7 +47,7 @@ function M.get()
     for side, section_fn in pairs(areas) do
       if type(section_fn) ~= "function" then
         utils.notify(fmt("each side should be a function but you passed in %s", vim.inspect(side)), "error")
-        return 0, "", ""
+        return 0, "", "", 0, 0
       end
       -- if the user doesn't specify a background use the default
       local hls = config.highlights or {}
@@ -55,10 +57,12 @@ function M.get()
         for i, item in ipairs(section) do
           if item.text and type(item.text) == "string" then
             local hl = create_hl(i, side, item, bg)
-            size = size + get_size(item.text)
+            local width = get_size(item.text)
             if side == "left" then
+              left_width = left_width + width
               left = left .. hl .. item.text
             else
+              right_width = right_width + width
               right = right .. hl .. item.text
             end
           end
@@ -66,7 +70,7 @@ function M.get()
       end
     end
   end
-  return size, left, right
+  return left_width + right_width, left, right, left_width, right_width
 end
 
 return M

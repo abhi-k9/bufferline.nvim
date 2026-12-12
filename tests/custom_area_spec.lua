@@ -8,6 +8,21 @@ describe("Custom areas -", function()
     bufferline = require("bufferline")
   end)
 
+  it("measures the two sides independently without mutating callback data", function()
+    local label = { text = "表%%" }
+    bufferline.setup({
+      options = {
+        custom_areas = {
+          left = function() return { label } end,
+          right = function() return { { text = "ok" } } end,
+        },
+      },
+    })
+    local total, _, _, left, right = areas.get()
+    assert.same({ 5, 3, 2 }, { total, left, right })
+    assert.same({ text = "表%%" }, label)
+  end)
+
   it("should generate a custom area from config", function()
     bufferline.setup({
       options = {

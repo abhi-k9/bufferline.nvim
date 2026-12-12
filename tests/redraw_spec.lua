@@ -2,12 +2,12 @@ local api = vim.api
 local line = require("bufferline")
 
 describe("listed buffers during redraw", function()
-  local getbufinfo = vim.fn.getbufinfo
+  local getbufinfo, gettabinfo = vim.fn.getbufinfo, vim.fn.gettabinfo
   local showtabline
 
   before_each(function() showtabline = vim.o.showtabline end)
   after_each(function()
-    vim.fn.getbufinfo = getbufinfo
+    vim.fn.getbufinfo, vim.fn.gettabinfo = getbufinfo, gettabinfo
     vim.cmd("silent! tabonly!")
     vim.cmd("silent! %bwipeout!")
     vim.o.showtabline = showtabline
@@ -44,6 +44,15 @@ describe("listed buffers during redraw", function()
     check({ first, hidden }, 2)
     vim.bo[hidden].buflisted = false
     check({ first }, 0)
+  end)
+
+  it("skips unused tab metadata but keeps the tab close button", function()
+    line.setup({})
+    vim.fn.gettabinfo = function() error("queried metadata for invisible tab indicators") end
+    assert.is_nil(nvim_bufferline():find("%999X", 1, true))
+    line.setup({ options = { show_tab_indicators = false } })
+    vim.cmd.tabnew()
+    assert.is_truthy(nvim_bufferline():find("%999X", 1, true))
   end)
 
   it("toggles tabs independently of the listed buffer count", function()

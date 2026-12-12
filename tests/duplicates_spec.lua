@@ -126,6 +126,22 @@ describe("Duplicate Tests - ", function()
     assert.same({ 3, 3, 2 }, { files[1].prefix_count, files[2].prefix_count, files[3].prefix_count })
   end)
 
+  it("caps long common suffixes and keeps exact matches distinct from nearby paths", function()
+    config.setup({})
+    config.apply()
+    local sep = require("bufferline.utils").path_sep
+    local suffix = ("dir" .. sep):rep(12) .. "init.lua"
+    local files = {}
+    for i, dir in ipairs({ "a", "b", "a" }) do
+      files[i] = { path = dir .. sep .. suffix, name = "init.lua" }
+    end
+    duplicates.mark(files)
+    assert.same({ "element", "path", "element" }, { files[1].duplicated, files[2].duplicated, files[3].duplicated })
+    for _, file in ipairs(files) do
+      assert.equals(10, file.prefix_count)
+    end
+  end)
+
   it("splits only colliding paths and reuses the parts when drawing their prefixes", function()
     config.setup({})
     config.apply()

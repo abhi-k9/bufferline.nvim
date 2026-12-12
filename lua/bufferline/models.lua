@@ -31,10 +31,11 @@ end
 ---@return T
 function Component:new(t)
   assert(t.type, "all components must have a type")
-  self.length = t.length or 0
-  self.focusable = true
-  if t.focusable ~= nil then self.focusable = t.focusable end
-  self.component = t.component or function() not_implemented("component") end
+  -- Defaults belong to this subclass. A later constructor must not change
+  -- whether existing group markers can receive focus.
+  t.length = t.length or 0
+  if t.focusable == nil then t.focusable = true end
+  t.component = t.component or function() not_implemented("component") end
   setmetatable(t, self)
   self.__index = self
   return t
@@ -69,7 +70,6 @@ local GroupView = Component:new({ type = "group", focusable = false })
 function GroupView:new(group)
   assert(group, "The type should be passed to a group on create")
   assert(group.component, "a group MUST have a component")
-  self.type = group.type or self.type
   setmetatable(group, self)
   self.__index = self
   return group
@@ -190,42 +190,8 @@ function Buffer:visible() return fn.bufwinnr(self.id) > 0 end
 --- @return string
 function Buffer:ancestor(depth, formatter) return self:__ancestor(depth, formatter) end
 
----@type bufferline.Section
-local Section = {}
-
---- Track the entries and their combined width on one side of the active entry
---- or in the active section itself. Layout updates both when it clips an entry.
----@param n bufferline.Section?
----@return bufferline.Section
-function Section:new(n)
-  local t = n or { length = 0, items = {} }
-  setmetatable(t, self)
-  self.__index = self
-  return t
-end
-
-function Section.__add(a, b) return a.length + b.length end
-
--- Take a section and remove an item arbitrarily
--- reducing the length is very important as otherwise we don't know
--- a section is actually smaller now
-function Section:drop(index)
-  if self.items[index] ~= nil then
-    self.length = self.length - self.items[index].length
-    table.remove(self.items, index)
-    return self
-  end
-end
-
----@param item bufferline.Component
-function Section:add(item)
-  table.insert(self.items, item)
-  self.length = self.length + item.length
-end
-
 M.Buffer = Buffer
 M.Tabpage = Tabpage
-M.Section = Section
 M.GroupView = GroupView
 
 return M

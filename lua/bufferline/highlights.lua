@@ -119,6 +119,8 @@ function M.set_icon_highlight(state, hls, base_hl)
   return icon_hl
 end
 
+local suffix = { [visibility.INACTIVE] = "_visible", [visibility.SELECTED] = "_selected" }
+
 ---@param vis bufferline.Visibility
 ---@param hls bufferline.Highlights
 ---@param name string
@@ -126,25 +128,31 @@ end
 ---@return string
 local function get_hl_group_for_state(vis, hls, name, base)
   if not base then base = name end
-  local state = ({ [visibility.INACTIVE] = "visible", [visibility.SELECTED] = "selected" })[vis]
-  local hl_name = state and fmt("%s_%s", name, state) or base
+  local hl_name = suffix[vis] and name .. suffix[vis] or base
   if hls[hl_name].hl_group then return hls[hl_name].hl_group end
   log.debug(fmt("%s highlight not found", name))
   return ""
 end
 
---- Return the correct highlight groups for each element i.e.
---- if the element is selected, visible or inactive it's highlights should differ
+-- Entries in the same group and visibility state share read-only highlights
+-- for one redraw. A new frame sees any changes to groups or colorschemes.
 ---@param element bufferline.Buffer | bufferline.Tab
+---@param vis bufferline.Visibility
+---@param frame bufferline.Frame
 ---@return table<string, string>
-function M.for_element(element)
+function M.for_element(element, vis, frame)
+  local key = element.group or false
+  local cache = frame.cache[key]
+  if not cache then
+    cache = {}
+    frame.cache[key] = cache
+  end
+  if cache[vis] then return cache[vis] end
   local hl = {}
 
   ---@param name string
   ---@param fallback string?
-  local function hl_group(name, fallback)
-    return get_hl_group_for_state(element:visibility(), config.highlights, name, fallback)
-  end
+  local function hl_group(name, fallback) return get_hl_group_for_state(vis, frame.highlights, name, fallback) end
 
   hl.modified = hl_group("modified")
   hl.duplicate = hl_group("duplicate")
@@ -167,9 +175,10 @@ function M.for_element(element)
   -- If the element is part of a group then the highlighting for the elements name will be changed
   -- to match highlights for that group
   if element.group then
-    local group = groups.get_all()[element.group]
+    local group = groups.get_by_id(element.group)
     if group and group.name and group.highlight then hl.buffer = hl_group(group.name) end
   end
+  cache[vis] = hl
   return hl
 end
 

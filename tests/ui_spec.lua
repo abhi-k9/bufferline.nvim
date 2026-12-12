@@ -15,6 +15,28 @@ describe("UI Tests", function()
   end)
 
   describe("Render tabline", function()
+    it("nests global wrappers around escaped text and local click targets", function()
+      local result = ui.to_tabline_str({
+        { attr = { global = true, prefix = "[", suffix = "]" } },
+        { text = "80%", highlight = "Label", attr = { escape = true, prefix = "<", suffix = ">" } },
+        { attr = { global = true, prefix = "(", suffix = ")" } },
+      })
+      assert.equals("([%#Label#<80%%>])", result)
+    end)
+
+    it("resolves visibility only once for each element", function()
+      config.setup({})
+      config.apply()
+      local buf = MockBuffer:new({ id = 1, name = "item" })
+      local calls = 0
+      buf.visibility = function()
+        calls = calls + 1
+        return constants.visibility.SELECTED
+      end
+      ui.element({}, buf)
+      assert.equals(1, calls)
+    end)
+
     it("should convert a list of segments to a tabline string", function()
       local components = {
         { text = "|", highlight = "BufferlineIndicatorSelected" },
@@ -37,7 +59,7 @@ describe("UI Tests", function()
     it("should not render an indicator if the style is underline", function()
       config.setup({ options = { indicator = { style = "underline" } } })
       config.apply()
-      local result = ui.add_indicator({ tab = MockBuffer:new({}), highlights = {} })
+      local result = ui.add_indicator({ tab = MockBuffer:new({}), highlights = config.highlights })
       assert.is_truthy(result)
       assert.is_equal(result.text, " ")
     end)
@@ -45,7 +67,7 @@ describe("UI Tests", function()
     it("should render an indicator if the style is icon", function()
       config.setup({ highlights = { indicator_selected = { hl_group = "IndicatorSelected" } } })
       config.apply()
-      local result = ui.add_indicator({ tab = MockBuffer:new({}), highlights = {} })
+      local result = ui.add_indicator({ tab = MockBuffer:new({}), highlights = config.highlights })
       assert.is_truthy(result)
       assert.is_equal(result.text, constants.indicator)
     end)
@@ -72,6 +94,26 @@ describe("UI Tests", function()
   end)
 
   describe("Hover events - ", function()
+    it("counts group cells and clears hover over labels, offsets and fill", function()
+      state.set({
+        left_offset_size = 3,
+        visible_components = {
+          { length = 4, focusable = false },
+          { id = 10, length = 5 },
+          { id = 11, length = 3 },
+        },
+      })
+      assert.equals(2, #state.visible_components)
+      for _, column in ipairs({ 3, 7, 16 }) do
+        ui.on_hover_over(0, { cursor_pos = 8 })
+        assert.equals(10, state.hovered.id)
+        ui.on_hover_over(0, { cursor_pos = column })
+        assert.is_nil(state.hovered)
+      end
+      ui.on_hover_over(0, { cursor_pos = 13 })
+      assert.equals(11, state.hovered.id)
+    end)
+
     it("should set the state with on hover of a tab", function()
       config.setup({ options = { hover = { reveal = { "close" } } } })
       config.apply()

@@ -60,25 +60,31 @@ local function bufferline(listed_buffers)
 
   -- Insertion-based ordering needs the previous render to place newly opened buffers.
   -- Capture that order before state.set publishes the new one.
+  local native_order = is_tabline and (state.manual_tab_order or config.options.sort_by == "tabs")
   local sorter = sorters.new({
     current_index = state.current_element_index,
     prev_components = state.components,
     -- Native tab order already comes from nvim_list_tabpages. Saved order
     -- contains buffer numbers, which may coincide with unrelated tab handles.
     custom_sort = not is_tabline and state.custom_sort or nil,
-    sort_by = is_tabline and (state.manual_tab_order or config.options.sort_by == "tabs") and "none" or nil,
+    sort_by = native_order and "none" or nil,
   })
 
   components = not is_tabline and groups.render(components, sorter) or sorter(components)
   -- Number labels and absolute jumps share the same focusable, unclipped list.
   state.set({ components = components })
-  local _, current_idx = utils.find(function(component) return component:current() end, state.components)
+  local active, current_idx = utils.find(function(component) return component:current() end, state.components)
   state.current_element_index = current_idx
+  local frame = ui.new_frame()
   for position, element in ipairs(state.components) do
     element.jump_position = position
-    ui.element(state, element)
+    ui.element(state, element, frame)
   end
-  local tabline = ui.tabline(components, tabpages.get())
+  -- The close button still depends on the tab count when indicators are off.
+  -- Avoid fetching every tab's variables and windows just to count them.
+  local tab_count = is_tabline and #components or utils.get_tab_count()
+  local indicators = config.options.show_tab_indicators and tab_count > 1 and tabpages.get() or {}
+  local tabline = ui.tabline(components, indicators, tab_count, active)
 
   state.set({
     __components = components,

@@ -4,33 +4,17 @@ local lazy = require("bufferline.lazy")
 local config = lazy.require("bufferline.config") ---@module "bufferline.config"
 local utils = require("bufferline.utils") ---@module "bufferline.utils"
 
--- Both collectors reset these tables before building a frame. Matching and
--- rendering then share path parts, even if a buffer was renamed between frames.
-local duplicates = {}
+-- Collectors reset the path cache before building a frame. Matching and
+-- rendering share these parts, but a rename never reuses a stale prefix.
 local paths = {}
 
 local api = vim.api
 
-function M.reset()
-  duplicates = {}
-  paths = {}
-end
+function M.reset() paths = {} end
 
 local function path_parts(path)
   if not paths[path] then paths[path] = vim.split(path, utils.path_sep) end
   return paths[path]
-end
-
--- Depth includes the filename. For a/src/init.lua and b/src/init.lua the first
--- difference is at depth 3, so the label needs two parent directories. Keep
--- empty path components in this comparison and cap the search at ten parts.
-local function distinguishing_depth(a, b)
-  local left, right = path_parts(a), path_parts(b)
-  local depth = 1
-  while depth < 10 and left[math.max(1, #left - depth + 1)] == right[math.max(1, #right - depth + 1)] do
-    depth = depth + 1
-  end
-  return depth
 end
 
 -- Display uses the same parts, omitting outer empty components as trimempty does.
@@ -46,13 +30,46 @@ function M.ancestor(path, depth)
   return table.concat(parts, utils.path_sep, math.max(first, last - depth + 1), last - 1) .. utils.path_sep
 end
 
--- A later match may need fewer directories than an earlier one.
-local function mark_match(element, depth, identical)
-  element.prefix_count = math.max(element.prefix_count or 0, depth)
-  if identical then
-    element.duplicated = "element"
-  elseif element.duplicated ~= "element" then
-    element.duplicated = "path"
+-- Refine only paths that still share a suffix. A path participates in at
+-- most ten passes, even if hundreds of buffers share the same display name.
+-- Depth includes the filename. For a/src/init.lua and b/src/init.lua, the
+-- first difference is at depth three, so both need two parent directories.
+local function distinguish(candidates, depths, depth)
+  local buckets = {}
+  for _, path in ipairs(candidates) do
+    depths[path] = depth
+    if depth < 10 then
+      local parts = path_parts(path)
+      -- Preserve empty components and repeat the first part for short paths,
+      -- just as in the original pairwise comparison.
+      local key = parts[math.max(1, #parts - depth + 1)]
+      local bucket = buckets[key]
+      if not bucket then
+        bucket = {}
+        buckets[key] = bucket
+      end
+      bucket[#bucket + 1] = path
+    end
+  end
+  for _, bucket in pairs(buckets) do
+    if #bucket > 1 then distinguish(bucket, depths, depth + 1) end
+  end
+end
+
+local function mark_bucket(matches)
+  if #matches < 2 then return end
+  -- Two tabs can display the very same path. Distinguish that path from
+  -- *other* paths once and retain the special label for identical entries.
+  local distinct, counts, depths = {}, {}, {}
+  for _, element in ipairs(matches) do
+    local path = element.path
+    if not counts[path] then distinct[#distinct + 1] = path end
+    counts[path] = (counts[path] or 0) + 1
+  end
+  if #distinct > 1 then distinguish(distinct, depths, 1) end
+  for _, element in ipairs(matches) do
+    element.duplicated = counts[element.path] > 1 and "element" or "path"
+    element.prefix_count = depths[element.path] or 1
   end
 end
 
@@ -60,27 +77,27 @@ end
 ---@return bufferline.TabElement[]
 function M.mark(elements)
   local separate_groups = config.options.duplicates_across_groups == false
-  for _, current in ipairs(elements) do
-    if current.path ~= "" then
-      -- Group IDs are strings. A single bucket also handles ungrouped tabs.
-      local group = separate_groups and current.group or false
-      local names = duplicates[group]
+  local groups = {}
+  for _, element in ipairs(elements) do
+    if element.path ~= "" then
+      -- Group IDs are strings. A false key also handles ungrouped tabs.
+      local group = separate_groups and element.group or false
+      local names = groups[group]
       if not names then
         names = {}
-        duplicates[group] = names
+        groups[group] = names
       end
-      local matches = names[current.name]
+      local matches = names[element.name]
       if not matches then
-        names[current.name] = { current }
+        names[element.name] = { element }
       else
-        for _, previous in ipairs(matches) do
-          local identical = current.path == previous.path
-          local depth = identical and 1 or distinguishing_depth(current.path, previous.path)
-          mark_match(previous, depth, identical)
-          mark_match(current, depth, identical)
-        end
-        matches[#matches + 1] = current
+        matches[#matches + 1] = element
       end
+    end
+  end
+  for _, names in pairs(groups) do
+    for _, matches in pairs(names) do
+      mark_bucket(matches)
     end
   end
   return elements
@@ -107,7 +124,7 @@ end
 function M.component(context)
   local element = context.tab
   local hl = context.current_highlights
-  local options = config.options
+  local options = context.options or config.options
   -- there is no way to enforce a regular tab size as specified by the
   -- user if we are going to potentially increase the tab length by
   -- prefixing it with the parent dir(s)

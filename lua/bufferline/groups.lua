@@ -1,11 +1,11 @@
 local lazy = require("bufferline.lazy")
 local ui = lazy.require("bufferline.ui") ---@module "bufferline.ui"
 local utils = lazy.require("bufferline.utils") ---@module "bufferline.utils"
-local models = lazy.require("bufferline.models") ---@module "bufferline.models"
+local view = require("bufferline.group_view")
 local config = lazy.require("bufferline.config") ---@module "bufferline.config"
 local commands = lazy.require("bufferline.commands") ---@module "bufferline.commands"
 local state = lazy.require("bufferline.state") ---@module "bufferline.state"
-local C = lazy.require("bufferline.constants") ---@module "bufferline.constants"
+local separator = view.separator
 
 ----------------------------------------------------------------------------------------------------
 -- CONSTANTS
@@ -16,7 +16,6 @@ local PINNED_ID = pins.id
 local PINNED_NAME = "pinned"
 local UNGROUPED_NAME = "ungrouped"
 local UNGROUPED_ID = "ungrouped"
-local fmt = string.format
 
 local api = vim.api
 local M = {}
@@ -25,60 +24,10 @@ local M = {}
 -- UTILS
 ----------------------------------------------------------------------------------------------------
 
---- Remove illegal characters from a group name name
+--- Remove illegal characters from a group name
 ---@param name string
 local function format_name(name) return name:gsub("[^%w]+", "_") end
 
-----------------------------------------------------------------------------------------------------
--- SEPARATORS
-----------------------------------------------------------------------------------------------------
-local separator = {}
-
-local function space_end(hl_groups) return { { highlight = hl_groups.fill.hl_group, text = C.padding } } end
-
----@param group bufferline.Group,
----@param hls  table<string, table<string, string>>
----@param count string
----@return bufferline.Separators
-function separator.pill(group, hls, count)
-  local bg_hl = hls.fill.hl_group
-  local name, display_name = group.name, group.display_name
-  local sep_grp, label_grp = hls[fmt("%s_separator", name)], hls[fmt("%s_label", name)]
-  local sep_hl = sep_grp and sep_grp.hl_group or hls.group_separator.hl_group
-  local label_hl = label_grp and label_grp.hl_group or hls.group_label.hl_group
-  local left, right = "█", "█"
-  local indicator = {
-    { text = C.padding, highlight = bg_hl },
-    { text = left, highlight = sep_hl },
-    { text = display_name .. count, highlight = label_hl, attr = { escape = true } },
-    { text = right, highlight = sep_hl },
-    { text = C.padding, highlight = bg_hl },
-  }
-  return { sep_start = indicator, sep_end = space_end(hls) }
-end
-
----@param group bufferline.Group,
----@param hls  table<string, table<string, string>>
----@param count string
----@return bufferline.Separators
----@type GroupSeparator
-function separator.tab(group, hls, count)
-  local hl = hls.fill.hl_group
-  local indicator_hl = hls.buffer.hl_group
-  local indicator = {
-    { highlight = hl, text = C.padding },
-    { highlight = indicator_hl, text = C.padding .. group.name .. count .. C.padding },
-    { highlight = hl, text = C.padding },
-  }
-  return { sep_start = indicator, sep_end = space_end(hls) }
-end
-
----@type GroupSeparator
-function separator.none() return { sep_start = {}, sep_end = {} } end
-
-----------------------------------------------------------------------------------------------------
--- BUILTIN GROUPS
-----------------------------------------------------------------------------------------------------
 local builtin = {}
 
 --- @type bufferline.Group
@@ -93,7 +42,7 @@ function Group:new(o, index)
   local name = format_name(o.name)
   o = vim.tbl_extend("force", o, {
     id = o.id or name,
-    hidden = o.hidden == nil and false or o.hidden,
+    hidden = o.hidden or false,
     name = name,
     display_name = o.name,
     priority = o.priority or index,
@@ -248,13 +197,13 @@ local function configure_groups(items)
   for slot, group in ipairs(ordered) do
     group.priority = slot
   end
-  group_state.user_groups, group_state.ordered = by_id, ordered
+  return by_id, ordered
 end
 
 --- Register groups before config.apply derives their highlight names.
 ---@param conf bufferline.UserConfig
 function M.setup(conf)
-  configure_groups(vim.tbl_get(conf, "options", "groups", "items") or {})
+  group_state.user_groups, group_state.ordered = configure_groups(vim.tbl_get(conf, "options", "groups", "items") or {})
   group_state.components_by_group = {}
   for id, group in pairs(group_state.manual_groupings) do
     if not group_state.user_groups[group] then set_manual_group(id, nil) end
@@ -362,63 +311,10 @@ end
 ---@diagnostic disable-next-line: unused-local
 function M.complete(arg_lead, cmd_line, cursor_pos) return names() end
 
---- Draw the separator start component for a group
----@param group bufferline.Group
----@param hls bufferline.Highlights?
----@param count number
----@return bufferline.Separators
-local function create_indicator(group, hls, count)
-  hls = hls or {}
-  local count_item = group.hidden and fmt("(%s)", count) or ""
-  local seps = group.separator.style(group, hls, count_item)
-  if seps.sep_start then
-    table.insert(seps.sep_start, ui.make_clickable("handle_group_click", group.priority, { attr = { global = true } }))
-  end
-  return seps
-end
-
----Create the visual indicators bookending buffer groups
----@param group_id string
----@param components bufferline.Component[]
----@return bufferline.Component?
----@return bufferline.Component?
-local function get_group_marker(group_id, components)
-  local group = group_state.user_groups[group_id]
-  if not group then return end
-  local GroupView = models.GroupView
-  local hl_groups = config.highlights
-
-  group.separator = group.separator or {}
-  --- NOTE: the default buffer group style is the pill
-  group.separator.style = group.separator.style or separator.pill
-  if not group.separator.style then return end
-
-  local seps = create_indicator(group, hl_groups, #components)
-  local s_start, s_end = seps.sep_start, seps.sep_end
-  local group_start, group_end
-  local s_start_length = ui.get_component_size(s_start)
-  local s_end_length = ui.get_component_size(s_end)
-  if s_start_length > 0 then
-    group_start = GroupView:new({
-      type = "group_start",
-      length = s_start_length,
-      component = function() return s_start end,
-    })
-  end
-  if s_end_length > 0 then
-    group_end = GroupView:new({
-      type = "group_end",
-      length = s_end_length,
-      component = function() return s_end end,
-    })
-  end
-  return group_start, group_end
-end
-
 --- Bucket members by group priority. Each membership stores the buffer ID for
 --- commands and its input index so render() can recover the original component.
 ---@param components bufferline.Component[]
----@return bufferline.Component[], bufferline.ComponentsByGroup
+---@return bufferline.Component[], bufferline.GroupMembers[]
 local function sort_by_groups(components)
   local sorted = {}
   local clustered = generate_sublists(vim.tbl_count(group_state.user_groups))
@@ -519,11 +415,9 @@ function M.render(components, sorter)
     items = sorter(items)
 
     if #sublist > 0 then
-      local group_start, group_end = get_group_marker(buf_group_id, sublist)
-      if group_start then
-        table.insert(items, 1, group_start)
-        items[#items + 1] = group_end
-      end
+      local group_start, group_end = view.markers(buf_group, #sublist, config.highlights)
+      if group_start then table.insert(items, 1, group_start) end
+      if group_end then items[#items + 1] = group_end end
     end
     vim.list_extend(result, items)
   end

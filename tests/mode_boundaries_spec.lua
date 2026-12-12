@@ -74,6 +74,34 @@ describe("buffer and tab identities", function()
     assert.is_truthy(vim.g.BufferlinePinnedBuffers:find("hidden", 1, true))
   end)
 
+  it("respects disabled bulk tab closes and stops after a callback replaces setup", function()
+    vim.cmd.tabnew()
+    setup({ mode = "tabs", close_command = false })
+    line.close_others()
+    assert.equals(2, #api.nvim_list_tabpages())
+    add("another")
+    local calls = 0
+    setup({
+      close_command = function()
+        calls = calls + 1
+        line.setup({
+          options = { mode = "tabs", close_command = function() error("buffer ID passed to tab close") end },
+        })
+      end,
+    })
+    line.close_others()
+    assert.equals(1, calls)
+  end)
+
+  it("skips a buffer that left scope before a bulk close", function()
+    local hidden = add("hidden")
+    local calls = {}
+    setup({ close_command = function(id) calls[#calls + 1] = id end })
+    vim.bo[hidden].buflisted = false
+    line.close_others()
+    assert.same({}, calls)
+  end)
+
   it("honors a disabled close action even in a collapsed group", function()
     setup({ close_command = false })
     local id = add("keep.lua")
@@ -82,6 +110,20 @@ describe("buffer and tab identities", function()
     nvim_bufferline()
     vim.cmd.BufferLineGroupClose("pinned")
     assert.is_true(line.is_pinned(id))
+  end)
+
+  it("does not append click handlers to reused separator lists", function()
+    local shared = { { text = "files" } }
+    local files = {
+      name = "files",
+      matcher = function() return true end,
+      separator = { style = function() return { sep_start = shared } end },
+    }
+    setup({ groups = { items = { files } } })
+    local first = nvim_bufferline()
+    assert.equals(first, nvim_bufferline())
+    assert.equals(1, #shared)
+    assert.is_truthy(first:find("handle_group_click", 1, true))
   end)
 
   it("rebuilds matchers, priorities and manual memberships while retaining pins", function()

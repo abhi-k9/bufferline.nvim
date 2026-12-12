@@ -42,13 +42,6 @@ function M.measure(...)
   return M.fold(function(accum, item) return accum + strwidth(tostring(item)) end, { ... }, 0)
 end
 
----Concatenate a series of strings together
----@vararg string
----@return string
-function M.join(...)
-  return M.fold(function(accum, item) return accum .. item end, { ... }, "")
-end
-
 ---@generic T
 ---@param callback fun(item: T, index: integer): T
 ---@param list T[]
@@ -71,29 +64,6 @@ function M.find(callback, list)
   for i, v in ipairs(list) do
     if callback(v, i) then return v, i end
   end
-end
-
--- return a new array containing the concatenation of all of its
--- parameters. Scalar parameters are included in place, and array
--- parameters have their values shallow-copied to the final array.
--- Note that userdata and function values are treated as scalar.
--- https://stackoverflow.com/questions/1410862/concatenation-of-tables-in-lua
---- @generic T
---- @vararg T
---- @return T[]
-function M.merge_lists(...)
-  local t = {}
-  for n = 1, select("#", ...) do
-    local arg = select(n, ...)
-    if type(arg) == "table" then
-      for _, v in pairs(arg) do
-        t[#t + 1] = v
-      end
-    else
-      t[#t + 1] = arg
-    end
-  end
-  return t
 end
 
 ---Execute a callback for each item or only those that match if a matcher is passed
@@ -139,7 +109,7 @@ function M.get_valid_buffers()
 end
 
 ---@return integer
-function M.get_tab_count() return #fn.gettabinfo() end
+function M.get_tab_count() return fn.tabpagenr("$") end
 
 function M.close_tab(tabhandle)
   if not api.nvim_tabpage_is_valid(tabhandle) or #api.nvim_list_tabpages() == 1 then return end
@@ -274,7 +244,5 @@ end
 
 -- Optional UI segments can leave holes in the array before filtering.
 M.is_list = vim.isarray
-
-function M.tbl_flatten(t) return vim.iter(t):flatten(math.huge):totable() end
 
 return M

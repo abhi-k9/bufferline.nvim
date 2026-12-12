@@ -11,33 +11,36 @@
 
 ---@class bufferline.GroupOpts
 ---@field options? bufferline.GroupOptions
----@field items bufferline.Group[]
+---@field items? bufferline.Group[]
 
 ---@class bufferline.Indicator
 ---@field style? "underline" | "icon" | "none"
----@field icon? string?
+---@field icon? string
 
 ---@alias bufferline.Mode 'tabs' | 'buffers'
 
----@alias bufferline.DiagnosticIndicator fun(count: number, level: string, errors: table<string, any>, ctx: table<string, any>): string
+---@alias bufferline.DiagnosticIndicator fun(count: number, level: string, errors: table<string, integer>, ctx: {buffer: bufferline.TabElement, tab: bufferline.TabElement}): string?
 
 ---@alias bufferline.HoverOptions {reveal: string[], delay: integer, enabled: boolean}
----@alias bufferline.IconFetcherOpts {directory: boolean, path: string, extension: string, filetype: string?}
+---@alias bufferline.IconFetcherOpts {directory: boolean, path: string, extension: string, filetype: string?, type: string}
+---@alias bufferline.Command string | fun(id: integer) | false
+---@alias bufferline.CustomArea fun(): table[]
 
 ---@class bufferline.Options
 ---@field public mode? bufferline.Mode
 ---@field public style_preset? bufferline.StylePreset | bufferline.StylePreset[]
----@field public view? string
+---@field public custom_areas? {left?: bufferline.CustomArea, right?: bufferline.CustomArea}
+---@field public pick? {alphabet: string}
 ---@field public debug? bufferline.DebugOpts
 ---@field public numbers? 'none' | 'ordinal' | 'buffer_id' | 'both' | fun(opts: NumbersFuncOpts): string
 ---@field public buffer_close_icon? string
 ---@field public modified_icon? string
 ---@field public close_icon? string
----@field public close_command? string | function
+---@field public close_command? bufferline.Command
 ---@field public custom_filter? fun(buf: number, bufnums: number[]): boolean
----@field public left_mouse_command? string | function
----@field public right_mouse_command? string | function
----@field public middle_mouse_command? (string | function)?
+---@field public left_mouse_command? bufferline.Command
+---@field public right_mouse_command? bufferline.Command
+---@field public middle_mouse_command? bufferline.Command
 ---@field public indicator? bufferline.Indicator
 ---@field public left_trunc_marker? string
 ---@field public right_trunc_marker? string
@@ -49,7 +52,6 @@
 ---@field public color_icons? boolean
 ---@field public show_buffer_icons? boolean
 ---@field public show_buffer_close_icons? boolean
----@field public show_buffer_default_icon? boolean
 ---@field public get_element_icon? fun(opts: bufferline.IconFetcherOpts): string?, string?
 ---@field public show_close_icon? boolean
 ---@field public show_tab_indicators? boolean
@@ -62,10 +64,10 @@
 ---@field public persist_buffer_sort? boolean
 ---@field public move_wraps_at_ends? boolean
 ---@field public max_prefix_length? number
----@field public sort_by? 'insert_after_current' | 'insert_at_end' | 'id' | 'extension' | 'relative_directory' | 'directory' | 'tabs' | fun(buffer_a: bufferline.Buffer, buffer_b: bufferline.Buffer): boolean
----@field public diagnostics? boolean | 'nvim_lsp' | 'coc'
+---@field public sort_by? 'none' | 'insert_after_current' | 'insert_at_end' | 'id' | 'extension' | 'relative_directory' | 'directory' | 'tabs' | fun(buffer_a: bufferline.TabElement, buffer_b: bufferline.TabElement): boolean
+---@field public diagnostics? false | 'nvim_lsp' | 'coc'
 ---@field public diagnostics_cache? boolean
----@field public diagnostics_indicator? bufferline.DiagnosticIndicator
+---@field public diagnostics_indicator? bufferline.DiagnosticIndicator | false
 ---@field public diagnostics_update_in_insert? boolean
 ---@field public diagnostics_update_on_event? boolean
 ---@field public offsets? table[]
@@ -93,7 +95,7 @@
 
 ---@class bufferline.UserConfig
 ---@field public options? bufferline.Options
----@field public highlights? bufferline.Highlights | fun(BufferlineHighlights): bufferline.Highlights
+---@field public highlights? bufferline.Highlights | fun(defaults: bufferline.Config): bufferline.Highlights
 
 ---@class bufferline.Config
 ---@field public options? bufferline.Options
@@ -103,6 +105,7 @@
 ---@field validate fun(self: bufferline.Config, defaults: bufferline.Config, resolved: bufferline.Highlights): nil
 ---@field resolve fun(self: bufferline.Config, defaults: bufferline.Config): bufferline.Config
 ---@field is_tabline fun(self: bufferline.Config):boolean
+---@field is_bufferline fun(self: bufferline.Config):boolean
 
 --- @alias bufferline.Visibility 1 | 2 | 3
 --- @alias bufferline.Duplicate "path" | "element" | nil
@@ -122,7 +125,13 @@
 
 ---@alias bufferline.TabElement bufferline.Tab|bufferline.Buffer
 
----@class bufferline.Tab
+---@class bufferline.Tab : bufferline.Component
+---@field public diagnostics table
+---@field public ordinal integer
+---@field public buftype string
+---@field public icon_highlight? string
+---@field public prefix_count? integer
+---@field public render_compact? fun(name: string, width: integer): bufferline.Segment[]
 ---@field public id integer Neovim tabpage handle
 ---@field public buf integer Representative buffer number used for this tab's label
 ---@field public buffers integer[] Buffers from the tab's windows, possibly repeated
@@ -130,8 +139,8 @@
 ---@field jump_position integer? Position in the focusable list after sorting
 ---@field public icon string
 ---@field public name string
----@field public group string
----@field public letter string
+---@field public group? string
+---@field public letter? string
 ---@field public modified boolean
 ---@field public modifiable boolean
 ---@field public duplicated bufferline.Duplicate
@@ -143,15 +152,12 @@
 ---@field public ancestor bufferline.AncestorSearch
 ---@field public __ancestor bufferline.AncestorSearch
 
--- A single buffer class
--- this extends the [Component] class
----@class bufferline.Buffer
+---@class bufferline.Buffer : bufferline.Component
 ---@field public extension string the file extension
 ---@field public path string the full path to the file
 ---@field public name_formatter function? dictates how the name should be shown
 ---@field public id integer the buffer number
 ---@field public name string the visible name for the file
----@field public filename string
 ---@field public icon string the icon
 ---@field public icon_highlight string?
 ---@field public diagnostics table
@@ -163,55 +169,64 @@
 ---@field jump_position integer?
 ---@field public ordinal integer
 ---@field public duplicated bufferline.Duplicate
----@field public prefix_count integer
+---@field public prefix_count? integer
 ---@field public component BufferComponent
 ---@field public render_compact? fun(name: string, width: integer): bufferline.Segment[]
 ---@field public group string?
----@field public group_fn string
 ---@field public length integer the length of the buffer component
 ---@field public visibility fun(self: bufferline.Buffer): integer
 ---@field public current fun(self: bufferline.Buffer): boolean
 ---@field public visible fun(self: bufferline.Buffer): boolean
 ---@field public ancestor bufferline.AncestorSearch
 ---@field public __ancestor bufferline.AncestorSearch
----@field public find_index fun(Buffer, BufferlineState): integer?
----@field public newly_opened fun(Buffer, BufferlineState): boolean
----@field public previously_opened fun(Buffer, BufferlineState): boolean
-
----@alias bufferline.ComponentsByGroup (bufferline.Group | bufferline.Component[])[]
+---@class bufferline.GroupMembers
+---@field [integer] {id: integer, index: integer}
+---@field id? string
+---@field priority? integer
+---@field name? string
+---@field hidden? boolean
+---@field display_name? string
 
 --- @class bufferline.GroupState
 --- @field manual_groupings table<number, string>
 --- @field user_groups table<string, bufferline.Group>
---- @field components_by_group bufferline.ComponentsByGroup
+--- @field ordered bufferline.Group[]
+--- @field components_by_group bufferline.GroupMembers[]
 
 --- @class bufferline.Separators
 --- @field sep_start bufferline.Segment[]
 --- @field sep_end bufferline.Segment[]
 
----@alias GroupSeparator fun(group:bufferline.Group, hls: bufferline.HLGroup, count_item: string?): bufferline.Separators
----@alias GroupSeparators table<string, GroupSeparator>
+---@alias GroupSeparator fun(group:bufferline.Group, hls: bufferline.Highlights, count_item: string): bufferline.Separators
 
 ---@class bufferline.Group
 ---@field public id? string used for identifying the group in the tabline
 ---@field public name? string 'formatted name of the group'
 ---@field public display_name? string original name including special characters
----@field public matcher? fun(b: bufferline.Buffer): boolean?
----@field public separator? GroupSeparators
+---@field public matcher? fun(b: {id: integer, name: string, path: string, modified: boolean, buftype: string}): boolean?
+---@field public separator? {style: GroupSeparator}
 ---@field public priority? number
----@field public highlight? table<string, string>
+---@field public highlight? bufferline.HLGroup
 ---@field public icon? string
 ---@field public hidden? boolean
----@field public with? fun(Group, Group): bufferline.Group
----@field auto_close boolean when leaving the group automatically close it
+---@field public with? fun(self: bufferline.Group, overrides: bufferline.Group): bufferline.Group
+---@field auto_close? boolean Collapse when switching groups
+
+---@class bufferline.Frame
+---@field options bufferline.Options
+---@field highlights bufferline.Highlights
+---@field cache table<string|false, table<integer, table<string, string>>>
 
 ---@class bufferline.RenderContext
----@field preferences bufferline.Config
+---@field options bufferline.Options
+---@field highlights bufferline.Highlights
+---@field visibility bufferline.Visibility
 ---@field current_highlights {[string]: string}
 ---@field tab bufferline.TabElement
 ---@field is_picking boolean
 
 ---@class bufferline.SegmentAttribute
+---@field __id? string
 ---@field global? boolean Wrap all segments in this component with the prefix and suffix
 ---@field prefix? string
 ---@field suffix? string
@@ -226,8 +241,6 @@
 ---@class bufferline.Section
 ---@field items bufferline.Component[]
 ---@field length integer
----@field drop fun(self: bufferline.Section, count: integer): bufferline.Section?
----@field add fun(self: bufferline.Section, item: bufferline.Component)
 
 ---@class bufferline.State
 ---@field components bufferline.Component[]? Focusable entries in jump order, before width clipping
@@ -235,6 +248,9 @@
 ---@field is_picking boolean?
 ---@field visible_components bufferline.Component[]? Focusable entries that fit in the rendered line
 ---@field __components bufferline.Component[]? Full grouped list, including group markers and collapsed entries
+---@field manual_tab_order? boolean Respect native tab order after a move or sort
+---@field hovered? bufferline.Component
+---@field visible_items? bufferline.Component[] Laid-out entries including group markers, for hit testing
 ---@field custom_sort number[]?
 ---@field left_offset_size number?
 ---@field right_offset_size number?
