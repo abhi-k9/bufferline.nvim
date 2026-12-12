@@ -106,9 +106,11 @@ and `:edit second.lua`. Each listed buffer gets an entry in the tabline.
 | Pin or unpin the current buffer | `:BufferLineTogglePin` |
 | Move the current buffer one position | `:BufferLineMovePrev` or `:BufferLineMoveNext` |
 
-In buffer mode, the close icon and right-click both default to `bdelete! %d`,
-which discards unsaved changes in the target buffer. Set `close_command` and
-`right_mouse_command` to `"bdelete %d"` to have Neovim refuse that deletion.
+**Protect unsaved edits.** In buffer mode, the default close action and
+right-click both use `bdelete! %d`, which discards unsaved changes. The
+example below uses `bdelete %d` so Neovim can refuse the deletion.
+`close_command` also applies to group, pick and bulk closes. Set it to
+`false` to disable those actions. Right-click has its own option.
 
 ## Configuration
 
@@ -121,14 +123,16 @@ require("bufferline").setup({
   options = {
     -- Keep the active filename on screen when the normal layout cannot fit it.
     compact = true,
+    close_command = "bdelete %d",
+    right_mouse_command = "bdelete %d",
     -- Display the position accepted by :BufferLineGoToBuffer.
     numbers = function(item) return tostring(item.jump_position) end,
   },
 })
 ```
 
-For tabpages, set `options.mode = "tabs"`. For all options and example
-keymaps, see `:help bufferline-configuration` and `:help bufferline-mappings`.
+For a copyable reference and callback arguments, see `:help bufferline-defaults`.
+See `:help bufferline-mappings` for numeric jump mappings.
 
 ## Features
 
@@ -176,13 +180,19 @@ underline thickness and an increased underline position so it sits further from 
 
 <img width="800" alt="Screen Shot 2022-03-08 at 17 39 57" src="https://user-images.githubusercontent.com/22454918/157337891-1848da24-69d6-4970-96ee-cf65b2a25c46.png">
 
-This plugin can also be set to show only tabpages. This can be done by setting the `mode` option to `tabs`. This will change the bufferline to a tabline
-it has a lot of the same features/styling but not all.
+Set `options.mode = "tabs"` to show one entry per Neovim tabpage.
 
-A few things to note are
+| Behavior | Buffer mode | Tabs mode |
+| --- | --- | --- |
+| Entry ID passed to callbacks | Buffer number | Stable tabpage handle |
+| Moves and sort commands | Reorder buffers within the line | Change native tab order |
+| Pins and group commands | Act on buffers in scope | No effect |
+| Default close action | Force-delete a buffer | Close a tab, keeping the last one open |
+| Auto-hide with `always_show_bufferline = false` | Counts listed buffers before filtering | Counts tabpages |
 
-- Sorting doesn't work yet as that needs to be thought through.
-- Grouping doesn't work yet as that also needs to be thought through.
+`:BufferLineTabRename 2 Docs` renames the second tab in the current order.
+`:BufferLineGoToBuffer 2` jumps to the second focusable entry in either mode.
+Neither command takes a stable ID. See `:help bufferline-tabpages`.
 
 ---
 
@@ -191,8 +201,10 @@ A few things to note are
 ![LSP Indicator](https://user-images.githubusercontent.com/22454918/113215394-b1180300-9272-11eb-9632-8a9f9aae99fa.png)
 
 Set `options.diagnostics` to `"nvim_lsp"` for Neovim diagnostics or `"coc"`
-for coc.nvim. To format the count, set `options.diagnostics_indicator` to a
-function like the ones below.
+for coc.nvim. By default the label color reflects severity. Add
+`options.diagnostics_indicator` to display a count. Set
+`options.diagnostics_cache = true` to reuse Neovim severity counts between
+redraws. See `:help bufferline-diagnostics-cache` for invalidation rules.
 
 <details>
   <summary><b>snippet</b></summary>
@@ -231,11 +243,8 @@ end
 
 </details>
 
-The highlighting for the file name if there is an error can be changed by replacing the highlights for see:
-
-`:h bufferline-highlights`
-
-LSP indicators can additionally be reported conditionally, based on buffer context. For instance, you could disable reporting LSP indicators for the current buffer and only have them appear for other buffers.
+See `:help bufferline-highlights` for label colors. This example hides the
+indicator on the current entry while preserving severity colors.
 
 ```lua
 diagnostics_indicator = function(count, level, diagnostics_dict, context)
@@ -259,11 +268,12 @@ The second bufferline shows `500-nvim-bufferline.lua` as the currently opened `c
 
 ![bufferline_group_toggle](https://user-images.githubusercontent.com/22454918/132410772-0a4c0b95-63bb-4281-8a4e-a652458c3f0f.gif)
 
-The buffers this plugin shows can be grouped based on a users configuration. Groups are a way of allowing a user to visualize related buffers in clusters
-as well as operating on them together e.g. by clicking the group indicator all grouped buffers can be hidden. They are partially inspired by
-google chrome's tabs as well as centaur tab's groups.
-
-see `:help bufferline-groups` for more information on how to set these up
+Group related buffers by name, path or filetype. Click the label to collapse
+a group, or run `:BufferLineGroupToggle Tests`. The first matching group wins.
+`:BufferLineGroupClose Tests` applies the configured close action to listed
+members accepted by the filter, including those in a collapsed group.
+Pins in other scopes survive. See `:help bufferline-groups` for a complete
+example with Tests, ungrouped files and Docs.
 
 ---
 
@@ -345,12 +355,9 @@ see `:help bufferline-custom-areas`
 
 ## How do I see only buffers per tab?
 
-This behaviour is _not native in neovim_ there is no internal concept of localised buffers to tabs as
-that is not how tabs were designed to work. They were designed to show an arbitrary layout of windows per tab.
-
-You can get this behaviour using [scope.nvim](https://github.com/tiagovla/scope.nvim) with this plugin. Although I believe a better
-long-term solution for users who want this functionality is to ask for real native support
-for this upstream.
+Neovim shares its buffer list across tabs. To manage a separate list per tab,
+use a scope manager such as [scope.nvim](https://github.com/tiagovla/scope.nvim).
+For a display-only filter, see `:help bufferline-filtering`.
 
 ## Caveats
 
@@ -371,8 +378,9 @@ for this upstream.
 
 - **Why isn't the bufferline appearing?**
 
-  The most common reason for this that has come up in various issues is it clashes with
-  another plugin. Please make sure that you do not have another bufferline plugin installed.
+  Run `:verbose set tabline? showtabline?` to see which plugin last set these
+  options. With auto-hide enabled, open a second listed buffer or tab. Check
+  `:ls` and `custom_filter` if individual entries are missing.
 
   If you are using `airline` make sure you set `let g:airline#extensions#tabline#enabled = 0`.
   If you are using `lightline` this also takes over the tabline by default and needs to be deactivated.
@@ -380,6 +388,19 @@ for this upstream.
   If you are on Windows and use the GUI version of nvim (nvim-qt.exe) then also ensure, that `GuiTabline`
   is disabled. For this create a file called `ginit.vim` in your nvim config directory and put the line
   `GuiTabline 0` in it. Otherwise the QT tabline will overlay any terminal tablines.
+
+- **Why did a session lose pins or ordering?**
+
+  Check `:set sessionoptions?` for `globals` before saving the session.
+  Pins use exact filenames, so unnamed buffers cannot be restored. If a loader
+  recreates scoped buffers after `SessionLoadPost`, call `restore_pins()` and
+  `restore_order()` once those buffers exist. See `:help bufferline-pinning`.
+
+- **Why are there no diagnostic counts?**
+
+  Check `:lua vim.print(vim.diagnostic.count(0))` for Neovim diagnostics.
+  Enable the provider and supply a `diagnostics_indicator` function to
+  display text. A nil or empty result leaves the severity color in place.
 
 - **Doesn't this plugin go against the "vim way"?**
 

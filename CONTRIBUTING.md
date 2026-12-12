@@ -32,13 +32,13 @@ to return to `README.md`. This exercise works with just the checkout.
 3. The renderer assigns each focusable entry a one-based `jump_position`
    before laying out the line. The formatter in the example prints that value.
    At a narrow width, entries clipped from the screen keep their jump positions.
-   [Number labels](lua/bufferline/numbers.lua) · [Layout](lua/bufferline/ui.lua)
+   [Number labels](lua/bufferline/numbers.lua) · [Layout](lua/bufferline/layout.lua)
 4. `:BufferLineGoToBuffer 2` looks up position 2 and opens the stored ID. In
    buffer mode the ID is a buffer number. In tabs mode it is a tabpage handle,
    which stays with its tab when the user rearranges tabs.
    [Commands](lua/bufferline/commands.lua) · [Jump tests](tests/jump_positions_spec.lua)
 
-Choose the state list that matches the operation you are changing. All three
+Choose the state list that matches the operation you are changing. All four
 are built from the current render. [State](lua/bufferline/state.lua)
 
 | List | Contents | Example reader |
@@ -46,6 +46,24 @@ are built from the current render. [State](lua/bufferline/state.lua)
 | `state.__components` | Full grouped list, including group markers and collapsed entries | `:BufferLineSelect` offers every buffer or tab in scope |
 | `state.components` | Focusable entries outside collapsed groups, before width clipping | `:BufferLineGoToBuffer` |
 | `state.visible_components` | Focusable entries that fit on screen | `require("bufferline").go_to(n)` |
+| `state.visible_items` | Entries and group markers that fit on screen | Mouse hit testing |
+
+## Follow a redraw through the renderer
+
+Each redraw starts with new entries and a fresh highlight cache. The renderer
+resolves visibility once per entry and shares highlight names within a group
+and visibility state. Keep the shared highlight tables read-only. Styles
+specific to one entry belong on its segments.
+
+- [Duplicate names](lua/bufferline/duplicates.lua) partitions matching names
+  by path suffix. Identical paths share one depth. The split cache expires at
+  the next collection, so a rename needs no invalidation hook.
+- [UI](lua/bufferline/ui.lua) builds segments and measures them in screen
+  cells. [Layout](lua/bufferline/layout.lua) clips the wider side by moving
+  its outer boundary. Only then can the renderer pick the final separators.
+- [Segments](lua/bufferline/segments.lua) applies highlight extensions and
+  click regions. Mark literal text with `attr.escape = true`. Escaping a
+  percent sign before measuring it would count an extra cell.
 
 ## Find the code for a change
 
@@ -54,7 +72,8 @@ are built from the current render. [State](lua/bufferline/state.lua)
 | An option or its default | [Config](lua/bufferline/config.lua), [Lua type annotations](lua/bufferline/types.lua), [user help](doc/bufferline.txt) | [Config tests](tests/config_spec.lua) |
 | An entry's name, duplicate prefix or representative buffer in tabs mode | [Models](lua/bufferline/models.lua), [duplicates](lua/bufferline/duplicates.lua), [tabpages](lua/bufferline/tabpages.lua) | [Duplicate names](tests/duplicates_spec.lua), [tabpages](tests/tabpages_spec.lua) |
 | Available width, highlights or sidebar offsets | [UI](lua/bufferline/ui.lua), [highlights](lua/bufferline/highlights.lua), [offsets](lua/bufferline/offset.lua) | [Compact layout](tests/compact_spec.lua), [offsets](tests/offset_spec.lua) |
-| A pin or manual order that must survive a restart | [Pin restore](lua/bufferline/groups.lua), [order restore](lua/bufferline/utils/init.lua) | [Pin sessions](tests/pins_spec.lua), [order sessions](tests/session_order_spec.lua) |
+| Mode changes, grouping and group close | [Commands](lua/bufferline/commands.lua), [group registry](lua/bufferline/groups.lua), [labels](lua/bufferline/group_view.lua) | [Mode boundaries](tests/mode_boundaries_spec.lua), [close targets](tests/close_targets_spec.lua) |
+| A pin or manual order that must survive a restart | [Pin restore](lua/bufferline/pins.lua), [order restore](lua/bufferline/utils/init.lua) | [Pin sessions](tests/pins_spec.lua), [order sessions](tests/session_order_spec.lua) |
 | Diagnostic counts or updates | [Providers](lua/bufferline/diagnostics.lua), [Neovim cache](lua/bufferline/diagnostic_cache.lua) | [Cache invalidation](tests/diagnostic_cache_spec.lua), [CoC reply ordering](tests/coc_request_order_spec.lua) |
 | Callbacks that survive a second `setup()` | [Setup](lua/bufferline.lua), [hover](lua/bufferline/hover.lua) | [Handler ownership](tests/setup_ownership_spec.lua), [deferred redraws](tests/ui_lifecycle_spec.lua) |
 
@@ -83,8 +102,16 @@ warm-up redraws at 120 columns.
 
 ```sh
 nvim --headless -u NONE -i NONE -l tests/manual/redraw_parity.lua .
+nvim --headless -u NONE -i NONE -l tests/manual/redraw_bench.lua . 10 10 distinct
+nvim --headless -u NONE -i NONE -l tests/manual/redraw_bench.lua . 400 50 distinct
 nvim --headless -u NONE -i NONE -l tests/manual/redraw_bench.lua . 400 50 repeated
 ```
+
+The arguments are checkout, total buffers, listed buffers and naming pattern.
+Use the same Neovim build and working directory, alternate checkout order and
+compare the `sha256` values before comparing median `samples_ms`. To exercise
+the duplicate search at larger scale, try `400 400 repeated`. For a change
+to diagnostic rendering, also run `bash scripts/test.sh tests/diagnostic_cache_spec.lua`.
 
 The maintenance notes cover the upstream base, session format, and how to run
 the optional attached-UI integration probe. [Fork notes](FORK.md)

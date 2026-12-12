@@ -29,7 +29,11 @@ commands and autocommands. When Neovim evaluates the expression, the local
 2. In buffer mode, `groups.render()` arranges entries into groups and sorts
    their members. `state.set()` derives the focusable list. Each entry receives
    its numeric jump position here, before the available width is known.
-3. `ui.tabline()` fits those entries into the available columns. Commands in
+3. `ui.element()` resolves visibility once per entry. A redraw shares
+   highlight names by group and visibility. `layout.clip()` keeps the
+   active entry and trims the wider side. `segments.append()` emits the
+   highlight and click regions of the entries that fit.
+4. Commands in
    `lua/bufferline/commands.lua` use different views of the result.
    `:BufferLineGoToBuffer` uses the focusable order, `go_to(n)` uses the
    entries that fit, and `:BufferLineSelect` reads the full list so collapsed
@@ -42,12 +46,15 @@ The corresponding behavior is exercised in `tests/jump_positions_spec.lua`,
 
 | Area | Patch scope |
 | --- | --- |
-| Redraw cost | One listed-buffer query per buffer-mode frame. Paths are split on demand and reused for duplicate prefixes until the next collection. |
+| Redraw cost | One listed-buffer query per frame. Duplicate names are partitioned by path suffix, to a maximum of ten parts. No disabled tab indicators are built. |
+| Close actions | Group close resolves listed, accepted buffers in the live scope. Group, pick and bulk closes honor the configured action. A disabled or declined group close preserves pins. |
+| Group lifecycle | Each setup builds a new ordered registry. Session persistence lives in `pins.lua`, label rendering in `group_view.lua`. Commands use buffer IDs only in buffer mode. |
+| Layout | Two clipping boundaries preserve jump order. Literal prefixes, group labels and sidebar text escape percent signs. Hover counts group cells while skipping them as targets. |
 | Pin persistence | Versioned JSON filename list; validate the complete payload; exact name index; repeated SessionLoadPost; owned autocmd group; stale pins cleared independently of other groups; invalid IDs, unnamed buffers, renames and wipes handled. |
 | Public API | `is_pinned(bufnr)` on bufferline and bufferline.groups, without requiring a redraw. |
 | Staged sessions | `restore_pins()` and `restore_order()` after a loader recreates hidden buffers. SessionLoadPost runs before the config's scope hook. Missing names remain available for the second pass. |
 | Insertion order | Use the previous rendered position for insert-after-current. Preserve the order of existing buffers across redraws for insert-at-end, following upstream [#1056](https://github.com/akinsho/bufferline.nvim/pull/1056). |
-| Tabpages | Resolve numeric rename targets, display literal percent signs and share one diagnostic snapshot per redraw. |
+| Tabpages | Moves and explicit sorts update native tab order. Filters receive the tab's window buffer list. Repeated splits contribute diagnostic counts once. |
 | Diagnostics | Opt-in `diagnostics_cache`, default false. Exact severity summaries per namespace/buffer, live enable filters, event invalidation and provider-specific insert snapshots. No diagnostic getter interception. |
 | Compact layout | Opt-in `options.compact` keeps the active filename visible when space runs short. The companion config enables it. |
 | Buffer picker | `:BufferLineSelect` uses `vim.ui.select` to browse the current scope, including clipped buffers and collapsed groups. |
@@ -91,7 +98,51 @@ and nvim-config to `6d5a6dba83650e7663b70195758003ab1e05b77f`. The config pinned
 that fork revision at publication. No force-push or PR was used. The verification
 below records the checks performed before publication.
 
-## Verification (2026-11-09)
+## Redraw and command verification
+
+The fork suite covers the supported Neovim matrix. For changes involving
+group membership, close commands or display modes, start with
+[mode boundaries](tests/mode_boundaries_spec.lua). For changes to the draw
+path, run [layout](tests/layout_spec.lua), [duplicate paths](tests/duplicates_spec.lua),
+[cached diagnostics](tests/diagnostic_cache_spec.lua) and the
+[redraw fixtures](CONTRIBUTING.md#run-the-checks). The
+[help tests](tests/help_spec.lua) compare the documented defaults with setup.
+
+### Linux redraw measurements, Neovim 0.12.6
+
+The table compares `a633ad5` with the renderer in `c09401a`. Each cell is
+the median of 360 full redraws in milliseconds at 120 columns, alternating
+checkout order across six runs. Each process warmed up for 20 frames.
+All three raw tabline hashes and all 12 navigation snapshots matched.
+These are local measurements and will vary across machines.
+
+| Total buffers | Listed | Names | Before (ms) | After (ms) |
+| ---: | ---: | --- | ---: | ---: |
+| 10 | 10 | Distinct | 0.416 | 0.221 |
+| 400 | 50 | Distinct | 1.730 | 0.981 |
+| 400 | 50 | init.lua | 1.924 | 1.063 |
+
+A separate comparison added one change at a time to the preceding row.
+Small differences include timing noise. The two 400-buffer columns below
+have 50 listed entries.
+
+| Stage | 10 distinct | 400 distinct | 400 repeated |
+| --- | ---: | ---: | ---: |
+| Base | 0.398 | 1.742 | 1.874 |
+| Command, setup and collector fixes | 0.396 | 1.695 | 1.777 |
+| Resolve visibility once | 0.368 | 1.461 | 1.518 |
+| Skip unused indicators | 0.347 | 1.466 | 1.538 |
+| Clip by index | 0.371 | 1.457 | 1.522 |
+| Serialize into one list | 0.300 | 1.340 | 1.459 |
+| Partition duplicate paths | 0.319 | 1.355 | 1.448 |
+| Reuse frame highlights and options | 0.226 | 0.962 | 1.051 |
+
+At 50 listed entries the suffix change alone had little effect. With all
+400 buffers listed and named init.lua it reduced the median from 18.01 to
+14.06 ms across four alternating runs. The end-to-end figure also includes
+the final group, hover and custom-area changes.
+
+## Historical integration verification (2026-11-09)
 
 Four pin regressions failed on the original revision before fixes: pattern lookup,
 comma-fragment mispinning, repeated session restore, duplicate setup handlers.
@@ -113,7 +164,7 @@ pin; the staged restore API and config hook address that ordering defect.
 
 The normal suite was run at the initial completed implementation and once again
 after the UI probe exposed the staged-session issue. Intervening checks were focused.
-No benchmark or recurring stress workload was added.
+The original integration used no benchmark or recurring stress workload.
 
 ### Reproduce
 

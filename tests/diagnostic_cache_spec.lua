@@ -70,6 +70,35 @@ describe("cached Bufferline diagnostic counts", function()
     assert.equals(0, result[buffers[2]].count)
   end)
 
+  it("renders identical cached and live labels and refreshes highlights on the next frame", function()
+    local line = require("bufferline")
+    local opts = {
+      diagnostics = "nvim_lsp",
+      show_buffer_icons = false,
+      diagnostics_indicator = function(count, level) return level .. "-" .. count end,
+    }
+    api.nvim_set_current_buf(buffers[1])
+    api.nvim_buf_set_name(buffers[1], "summary.lua")
+    publish(namespaces[1], buffers[1], { 1, 2 })
+    line.setup({ options = opts })
+    local live = nvim_bufferline()
+    assert.is_truthy(live:find("error-2", 1, true))
+    opts.diagnostics_cache = true
+    line.setup({ options = opts })
+    assert.equals(live, nvim_bufferline())
+    reads = {}
+    assert.equals(live, nvim_bufferline())
+    assert.same({}, reads)
+    publish(namespaces[1], buffers[1], { 2 })
+    local updated = nvim_bufferline()
+    assert.is_truthy(updated:find("warning-1", 1, true))
+    assert.is_truthy(updated:find("BufferLineWarningSelected#summary.lua", 1, true))
+    opts.diagnostics_indicator = function() return nil end
+    line.setup({ options = opts })
+    assert.is_truthy(nvim_bufferline():find("BufferLineWarningSelected#summary.lua", 1, true))
+    line.setup({})
+  end)
+
   it("coalesces changes and refreshes only the affected buffer across namespaces", function()
     publish(namespaces[1], buffers[1], { 1 })
     publish(namespaces[2], buffers[1], { 2 })
