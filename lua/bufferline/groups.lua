@@ -11,16 +11,14 @@ local C = lazy.require("bufferline.constants") ---@module "bufferline.constants"
 -- CONSTANTS
 ----------------------------------------------------------------------------------------------------
 
-local PINNED_ID = "pinned"
+local pins = require("bufferline.pins")
+local PINNED_ID = pins.id
 local PINNED_NAME = "pinned"
 local UNGROUPED_NAME = "ungrouped"
 local UNGROUPED_ID = "ungrouped"
-local PINNED_KEY = "BufferlinePinnedBuffers"
-local PINNED_FORMAT = "bufferline-pins-v1:"
-
-local api = vim.api
 local fmt = string.format
 
+local api = vim.api
 local M = {}
 
 ----------------------------------------------------------------------------------------------------
@@ -52,7 +50,7 @@ function separator.pill(group, hls, count)
   local indicator = {
     { text = C.padding, highlight = bg_hl },
     { text = left, highlight = sep_hl },
-    { text = display_name .. count, highlight = label_hl },
+    { text = display_name .. count, highlight = label_hl, attr = { escape = true } },
     { text = right, highlight = sep_hl },
     { text = C.padding, highlight = bg_hl },
   }
@@ -103,12 +101,8 @@ function Group:new(o, index)
   return setmetatable(o, self)
 end
 
-function Group:with(o)
-  for key, value in pairs(o) do
-    self[key] = value
-  end
-  return self
-end
+-- Built-in groups are templates shared across setup calls.
+function Group:with(o) return setmetatable(vim.tbl_extend("force", self, o), Group) end
 
 builtin.ungrouped = Group:new({
   id = UNGROUPED_ID,
@@ -137,27 +131,13 @@ local group_state = {
   -- A table of buffers mapped to a specific group by a user
   manual_groupings = {},
   user_groups = {},
+  ordered = {},
   --- Represents a list of maps of type `{id = buf_id, index = position in list}`
   --- so that rather than storing the components we store their positions
   --- with an easy way to look them up later.
   --- e.g. `[[group 1, {id = 12, index = 1}, {id = 10, index 2}], [group 2, {id = 5, index = 3}]]`
   components_by_group = {},
 }
-
---- Store a versioned JSON list in a session-persistable string global.
-local function persist_pinned_buffers()
-  -- Buffer events during :source must not overwrite the incoming session data.
-  if vim.g.SessionLoad then return end
-  local pinned = {}
-  for buf, group in pairs(group_state.manual_groupings) do
-    if group == PINNED_ID and api.nvim_buf_is_valid(buf) then
-      local name = api.nvim_buf_get_name(buf)
-      if name ~= "" then table.insert(pinned, name) end
-    end
-  end
-  table.sort(pinned)
-  vim.g[PINNED_KEY] = PINNED_FORMAT .. vim.json.encode(pinned)
-end
 
 ---@param element bufferline.TabElement
 ---@return string
@@ -192,7 +172,7 @@ function M.set_id(buffer)
   if vim.tbl_isempty(group_state.user_groups) then return end
   local manual_group = get_manual_group(buffer)
   if manual_group then return manual_group end
-  for id, group in pairs(group_state.user_groups) do
+  for _, group in ipairs(group_state.ordered) do
     if type(group.matcher) == "function" then
       local matched = group.matcher(with_deprecation({
         id = buffer.id,
@@ -201,7 +181,7 @@ function M.set_id(buffer)
         modified = buffer.modified,
         buftype = buffer.buftype,
       }))
-      if matched then return id end
+      if matched then return group.id end
     end
   end
   return UNGROUPED_ID
@@ -239,99 +219,47 @@ function M.component(ctx)
   }
 end
 
-local function saved_pins(value)
-  if value == nil or value == "" then return {} end
-  if type(value) ~= "string" then return nil end
-  local names
-  if value:sub(1, #PINNED_FORMAT) == PINNED_FORMAT then
-    local ok, decoded = pcall(vim.json.decode, value:sub(#PINNED_FORMAT + 1))
-    if not ok or type(decoded) ~= "table" or not utils.is_list(decoded) then return nil end
-    names = decoded
-  elseif value:find("^bufferline%-pins%-") or value:find(",", 1, true) then
-    -- Legacy CSV cannot distinguish separators from commas in filenames.
-    -- Never guess: a fragment may be the name of a different open buffer.
-    return nil
-  else
-    names = { value } -- unambiguous, single-file legacy session
+function M.restore_pins() pins.restore(group_state.manual_groupings) end
+
+-- Normalize sparse priorities into dense render slots. Ties follow declaration
+-- order, which also makes overlapping matchers deterministic.
+local function configure_groups(items)
+  local by_id, ordered = {}, {}
+  local function register(item, priority)
+    local group = Group:new(vim.deepcopy(item), priority)
+    if by_id[group.id] then return end
+    by_id[group.id] = group
+    ordered[#ordered + 1] = group
   end
-  for _, name in ipairs(names) do
-    if type(name) ~= "string" or name == "" or name:find("%z") then return nil end
+  for index, item in ipairs(items) do
+    register(item, index + 1)
   end
-  return names
+  if not by_id[PINNED_ID] then register(builtin.pinned, 1) end
+  if not by_id[UNGROUPED_ID] then register(builtin.ungrouped, math.huge) end
+
+  local positions = {}
+  for index, group in ipairs(ordered) do
+    positions[group.id] = index
+  end
+  table.sort(ordered, function(a, b)
+    if a.priority == b.priority then return positions[a.id] < positions[b.id] end
+    return a.priority < b.priority
+  end)
+  for slot, group in ipairs(ordered) do
+    group.priority = slot
+  end
+  group_state.user_groups, group_state.ordered = by_id, ordered
 end
 
---- Replace only pin memberships, using literal names of existing buffers.
-function M.restore_pins()
-  local names = saved_pins(vim.g[PINNED_KEY])
-  local by_name = {}
-  for _, id in ipairs(api.nvim_list_bufs()) do
-    by_name[api.nvim_buf_get_name(id)] = id
-  end
-  for id, group in pairs(group_state.manual_groupings) do
-    if group == PINNED_ID then set_manual_group(id, nil) end
-  end
-  for _, name in ipairs(names or {}) do
-    local id = by_name[name]
-    if id then set_manual_group(id, PINNED_ID) end
-  end
-  if not names then
-    utils.notify(
-      "Saved pins are invalid or ambiguous legacy CSV; please pin the buffers again and save the session.",
-      "warn"
-    )
-  end
-  -- Keep valid missing names for staged loaders (e.g. scope restores hidden
-  -- buffers after SessionLoadPost). A later explicit restore can resolve them.
-  vim.g[PINNED_KEY] = PINNED_FORMAT .. vim.json.encode(names or {})
-  ui.refresh()
-end
-
---- Register groups before config.apply derives their highlight names. Pins
---- and the fallback group also participate when the user supplies no matchers.
+--- Register groups before config.apply derives their highlight names.
 ---@param conf bufferline.UserConfig
 function M.setup(conf)
-  if not conf then return end
-  local groups = vim.tbl_get(conf, "options", "groups", "items") or {} ---@type bufferline.Group[]
-
-  -- if the user has already set the pinned builtin themselves
-  -- then we want each group to have a priority based on it's position in the list
-  -- otherwise we want to shift the priorities of their groups by 1 to accommodate the pinned group
-  local has_set_pinned = not vim.tbl_isempty(vim.tbl_filter(function(group) return group.id == PINNED_ID end, groups))
-
-  for index, current in ipairs(groups) do
-    local priority = has_set_pinned and index or index + 1
-    local group = Group:new(current, priority)
-    group_state.user_groups[group.id] = group
+  configure_groups(vim.tbl_get(conf, "options", "groups", "items") or {})
+  group_state.components_by_group = {}
+  for id, group in pairs(group_state.manual_groupings) do
+    if not group_state.user_groups[group] then set_manual_group(id, nil) end
   end
-  -- We only set the builtin groups after we know what the user has configured
-  if not group_state.user_groups[PINNED_ID] then group_state.user_groups[PINNED_ID] = builtin.pinned end
-  if not group_state.user_groups[UNGROUPED_ID] then
-    group_state.user_groups[UNGROUPED_ID] = builtin.ungrouped:with({
-      priority = vim.tbl_count(group_state.user_groups) + 1,
-    })
-  end
-  local group = api.nvim_create_augroup("BufferlinePins", { clear = true })
-  -- Neovim 0.12 session files emit this before restoring globals. A session
-  -- without pin metadata must not inherit the previous session's global.
-  api.nvim_create_autocmd("SessionLoadPre", {
-    group = group,
-    callback = function() vim.g[PINNED_KEY] = nil end,
-  })
-  api.nvim_create_autocmd("SessionLoadPost", { group = group, callback = M.restore_pins })
-  api.nvim_create_autocmd("BufWipeout", {
-    group = group,
-    callback = function(args)
-      local was_pinned = group_state.manual_groupings[args.buf] == PINNED_ID
-      set_manual_group(args.buf, nil)
-      if was_pinned then persist_pinned_buffers() end
-    end,
-  })
-  api.nvim_create_autocmd("BufFilePost", {
-    group = group,
-    callback = function(args)
-      if group_state.manual_groupings[args.buf] == PINNED_ID then persist_pinned_buffers() end
-    end,
-  })
+  pins.setup(group_state)
 end
 
 ---Execute a command on each buffer of a group
@@ -369,16 +297,16 @@ function M.is_pinned(bufnr)
 end
 
 ---@param element bufferline.TabElement
-function M._is_pinned(element) return get_manual_group(element) == PINNED_ID end
+function M._is_pinned(element) return element.type ~= "tab" and get_manual_group(element) == PINNED_ID end
 
 --- Add a buffer to a group manually
 ---@param group_name string
 ---@param element bufferline.TabElement?
 function M.add_element(group_name, element)
   local group = group_by_name(group_name)
-  if group and element then
+  if group and element and element.type ~= "tab" and api.nvim_buf_is_valid(element.id) then
     set_manual_group(element.id, group.id)
-    persist_pinned_buffers()
+    pins.save(group_state.manual_groupings)
   end
 end
 
@@ -386,15 +314,19 @@ end
 ---@param element bufferline.TabElement
 function M.remove_element(group_name, element)
   local group = group_by_name(group_name)
-  if group then
+  if group and element.type ~= "tab" then
     local id = get_manual_group(element)
     set_manual_group(element.id, id ~= group.id and id or nil)
-    if group_name == PINNED_ID then persist_pinned_buffers() end
+    if group.id == PINNED_ID then pins.save(group_state.manual_groupings) end
   end
 end
 
 ---@param id number
-function M.remove_id_from_manual_groupings(id) group_state.manual_groupings[id] = nil end
+function M.remove_id_from_manual_groupings(id)
+  local old = group_state.manual_groupings[id]
+  set_manual_group(id, nil)
+  if old == PINNED_ID then pins.save(group_state.manual_groupings) end
+end
 
 ---@param id string
 ---@param value boolean
@@ -498,7 +430,7 @@ local function sort_by_groups(components)
       if not sublist.name then
         sublist.id = group.id
         sublist.name = group.name
-        sublist.priorty = group.priority
+        sublist.priority = group.priority
         sublist.hidden = group.hidden
         sublist.display_name = group.display_name
       end
@@ -517,14 +449,20 @@ function M.get_all() return group_state.user_groups end
 ---@param action group_actions | fun(member: {id: integer, index: integer})
 function M.action(name, action)
   assert(name, "A name must be passed to execute a group action")
+  if config:is_tabline() then return end
   if action == "close" then
-    command(name, function(b) api.nvim_buf_delete(b.id, { force = true }) end)
-    ui.refresh()
-
-    for buf, group_id in pairs(group_state.manual_groupings) do
-      if group_id == name then group_state.manual_groupings[buf] = nil end
+    -- A scope switch, filter or pin change can precede the next redraw. Resolve
+    -- members now, including collapsed entries, before any close mutates them.
+    local group = group_by_name(name)
+    if not group then return end
+    local targets = require("bufferline.buffers").get_components(state)
+    for _, buffer in ipairs(targets) do
+      if group_state.user_groups[group.id] ~= group then break end
+      if buffer.group == group.id and api.nvim_buf_is_valid(buffer.id) and vim.bo[buffer.id].buflisted then
+        commands.unpin_and_close(buffer.id)
+      end
     end
-    if name == PINNED_NAME then persist_pinned_buffers() end
+    ui.refresh()
   elseif action == "toggle" then
     M.toggle_hidden(nil, name)
     ui.refresh()
@@ -534,6 +472,7 @@ function M.action(name, action)
 end
 
 function M.toggle_pin()
+  if config:is_tabline() then return end
   local _, element = commands.get_current_element_index(state)
   if not element then return end
   if M._is_pinned(element) then
@@ -545,6 +484,7 @@ function M.toggle_pin()
 end
 
 function M.handle_group_enter()
+  if config:is_tabline() then return end
   local options = config.options
   local _, element = commands.get_current_element_index(state, { include_hidden = true })
   if not element or not element.group then return end
@@ -585,7 +525,7 @@ function M.render(components, sorter)
         items[#items + 1] = group_end
       end
     end
-    result = utils.merge_lists(result, items)
+    vim.list_extend(result, items)
   end
   return result
 end

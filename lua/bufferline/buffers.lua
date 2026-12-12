@@ -11,37 +11,38 @@ local M = {}
 
 local api = vim.api
 
---- Put IDs with a saved position first. Copy the list before sorting so the
---- candidate list supplied to custom_filter keeps its original order.
---- @param buf_nums number[]
---- @param sorted number[]
---- @return number[]
-local function get_updated_buffers(buf_nums, sorted)
-  if not sorted then return buf_nums end
-  local nums = { unpack(buf_nums) }
-  local reverse_lookup_sorted = utils.tbl_reverse_lookup(sorted)
-
-  --- a comparator that sorts buffers by their position in sorted
-  local sort_by_sorted = function(buf_id_1, buf_id_2)
-    local buf_1_rank = reverse_lookup_sorted[buf_id_1]
-    local buf_2_rank = reverse_lookup_sorted[buf_id_2]
-    if not buf_1_rank then return false end
-    if not buf_2_rank then return true end
-    return buf_1_rank < buf_2_rank
+-- Place saved IDs first and append newly listed buffers in collection order.
+-- Sorting unknown IDs with an equal rank used to scramble their relative order.
+local function get_updated_buffers(ids, saved)
+  if not saved then return ids end
+  local pending, result = {}, {}
+  for _, id in ipairs(ids) do
+    pending[id] = true
   end
-  table.sort(nums, sort_by_sorted)
-  return nums
+  for _, id in ipairs(saved) do
+    if pending[id] then
+      result[#result + 1] = id
+      pending[id] = nil
+    end
+  end
+  for _, id in ipairs(ids) do
+    if pending[id] then result[#result + 1] = id end
+  end
+  return result
 end
 
 --- Each callback sees the same full candidate list, including earlier rejections.
 ---@param buf_nums integer[]
 ---@param callback fun(buf: integer, bufs: integer[]): boolean
 ---@return integer[]
-local function apply_buffer_filter(buf_nums, callback)
+function M.filter(buf_nums, callback)
   if type(callback) ~= "function" then return buf_nums end
-  local filtered = {}
+  -- A tab may contain several windows showing the same buffer. Preserve
+  -- the window list for formatters but ask the filter only once per ID.
+  local filtered, accepted = {}, {}
   for _, buf in ipairs(buf_nums) do
-    if callback(buf, buf_nums) then table.insert(filtered, buf) end
+    if accepted[buf] == nil then accepted[buf] = not not callback(buf, buf_nums) end
+    if accepted[buf] then table.insert(filtered, buf) end
   end
   return filtered
 end
@@ -53,8 +54,7 @@ end
 function M.get_components(state, listed_buffers)
   local options = config.options
   local buf_nums = listed_buffers or utils.get_valid_buffers()
-  local filter = options.custom_filter
-  buf_nums = filter and apply_buffer_filter(buf_nums, filter) or buf_nums
+  buf_nums = M.filter(buf_nums, options.custom_filter)
   buf_nums = get_updated_buffers(buf_nums, state.custom_sort)
 
   pick.reset()

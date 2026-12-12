@@ -6,7 +6,6 @@ local utils = lazy.require("bufferline.utils") ---@module "bufferline.utils"
 local M = {}
 
 local fn = vim.fn
-local fmt = string.format
 
 local severity_name = utils.tbl_add_reverse_lookup({
   [1] = "error",
@@ -24,11 +23,21 @@ setmetatable(severity_name, {
 -- a switch between Neovim and CoC cannot reuse the other source's counts.
 local last_diagnostics_result = {}
 local coc_request_id = 0
+local coc_diagnostics = {}
 
-function M.setup()
+function M.setup(provider)
   -- Pending CoC replies belong to the previous setup.
   coc_request_id = coc_request_id + 1
   last_diagnostics_result = {}
+  coc_diagnostics = {}
+  local group = vim.api.nvim_create_augroup("BufferlineCoC", { clear = true })
+  if provider == "coc" then
+    vim.api.nvim_create_autocmd("User", {
+      group = group,
+      pattern = "CocDiagnosticChange",
+      callback = M.refresh_coc_diagnostics,
+    })
+  end
   local cache = package.loaded["bufferline.diagnostic_cache"]
   if cache then cache.reset() end
 end
@@ -81,40 +90,30 @@ local get_diagnostics = {
     return results
   end,
 
-  coc = (function()
-    local diagnostics = {}
-
-    function M.refresh_coc_diagnostics()
-      -- Only the newest request in the current setup may publish a reply.
-      -- An older reply can arrive after a newer one has cleared an error.
-      coc_request_id = coc_request_id + 1
-      local id = coc_request_id
-      pcall(fn.CocActionAsync, "diagnosticList", function(err, res)
-        if id ~= coc_request_id or err ~= vim.NIL then return end
-        res = type(res) == "table" and res or {}
-        local result = {}
-        local bufname2bufnr = {}
-        for _, diagnostic in ipairs(res) do
-          local bufname = diagnostic.file
-          local bufnr = bufname2bufnr[bufname]
-          if not bufnr then
-            bufnr = vim.fn.bufnr(bufname)
-            bufname2bufnr[bufname] = bufnr
-          end
-          if bufnr ~= -1 then
-            result[bufnr] = result[bufnr] or {}
-            table.insert(result[bufnr], { severity = diagnostic.level })
-          end
-        end
-        diagnostics = result
-      end)
-    end
-
-    vim.cmd([[autocmd User CocDiagnosticChange lua require('bufferline.diagnostics').refresh_coc_diagnostics()]])
-
-    return function() return diagnostics end
-  end)(),
+  coc = function() return coc_diagnostics end,
 }
+
+-- Only the latest request in the current setup may publish a reply. An older
+-- reply can arrive after a newer one has already cleared the errors.
+function M.refresh_coc_diagnostics()
+  coc_request_id = coc_request_id + 1
+  local id = coc_request_id
+  pcall(fn.CocActionAsync, "diagnosticList", function(err, response)
+    if id ~= coc_request_id or err ~= vim.NIL then return end
+    local result, by_name = {}, {}
+    for _, diagnostic in ipairs(type(response) == "table" and response or {}) do
+      local name = diagnostic.file
+      local bufnr = by_name[name] or fn.bufnr(name)
+      by_name[name] = bufnr
+      if bufnr ~= -1 then
+        result[bufnr] = result[bufnr] or {}
+        table.insert(result[bufnr], { severity = diagnostic.level })
+      end
+    end
+    coc_diagnostics = result
+    ui.refresh()
+  end)
+end
 
 function M.combine(diagnostics)
   if #diagnostics < 1 then return {} end
@@ -176,12 +175,11 @@ function M.component(context)
   local diagnostics = element.diagnostics
   if not diagnostics or not diagnostics.count or diagnostics.count < 1 then return end
 
+  -- An empty indicator still carries severity highlights to the label.
   local indicator = ""
-  if user_indicator and type(user_indicator) == "function" then
+  if type(user_indicator) == "function" then
     local ctx = { buffer = element, tab = element }
-    indicator = user_indicator(diagnostics.count, diagnostics.level, diagnostics.errors, ctx)
-  elseif indicator == nil then
-    indicator = fmt(" (%s)", diagnostics.count)
+    indicator = user_indicator(diagnostics.count, diagnostics.level, diagnostics.errors, ctx) or ""
   end
 
   local highlight = highlights[diagnostics.level] or ""

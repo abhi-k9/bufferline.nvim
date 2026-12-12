@@ -104,6 +104,13 @@ describe("Offset tests:", function()
     assert.is_equal(fmt(" Test buffer buffe%s ", constants.ELLIPSIS), remove_highlight(data.left))
   end)
 
+  it("preserves literal percent signs in dynamic sidebar labels", function()
+    local ft = open_test_panel()
+    bufferline.setup({ options = { offsets = { { filetype = ft, text = function() return "100%f" end } } } })
+    local text = api.nvim_eval_statusline(offsets.get().left, { use_tabline = true }).str
+    assert.is_truthy(text:find("100%f", 1, true))
+  end)
+
   it("should allow left and right offsets", function()
     local ft1 = open_test_panel()
     local ft2 = open_test_panel("L")

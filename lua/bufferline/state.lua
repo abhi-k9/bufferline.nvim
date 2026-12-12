@@ -20,6 +20,14 @@ local state = {
   right_offset_size = 0,
 }
 
+-- Manual buffer order is session state and survives switching display modes.
+function M.reset_render()
+  state.components, state.__components, state.visible_components = {}, {}, {}
+  state.current_element_index, state.hovered = nil, nil
+  state.left_offset_size, state.right_offset_size = 0, 0
+  state.manual_tab_order, state.is_picking = false, false
+end
+
 ---@param list bufferline.Component[]
 ---@return bufferline.Component[]
 local function filter_invisible(list)

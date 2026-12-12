@@ -29,10 +29,11 @@ local Config = {}
 function Config:new(o)
   assert(o, "User options must be passed in")
   self.__index = self
-  -- save a copy of the user's preferences so we can reference exactly what they
-  -- wanted after the config and defaults have been merged. Do this using a copy
-  -- so that reference isn't unintentionally mutated
-  self.user = vim.deepcopy(o)
+  -- Merging defaults mutates the working copy. A caller can reuse the same
+  -- options table across setups, including when switching display modes.
+  local original = o
+  o = vim.deepcopy(original)
+  o.user = vim.deepcopy(original)
   setmetatable(o, self)
   return o
 end
@@ -89,7 +90,7 @@ end
 ---@param options bufferline.Options
 ---@return table[]
 local function get_group_highlights(options)
-  if not options or not options.groups then return {} end
+  if not options or not options.groups or not options.groups.items then return {} end
   return utils.fold(function(accum, group)
     if group.highlight then accum[group.name] = group.highlight end
     return accum
@@ -112,7 +113,7 @@ local function validate_user_highlights(opts, defaults, hls)
 
   -- Don't continue if there are no incorrect highlights
   if next(incorrect.invalid_hl) then
-    local is_plural = #incorrect > 1
+    local is_plural = #incorrect.invalid_hl > 1
     local msg = table.concat({
       table.concat(incorrect.invalid_hl, ", "),
       is_plural and " are " or " is ",
@@ -732,8 +733,6 @@ end
 
 ---Generate highlight groups from user
 ---@param map {[string]: {fg: string, bg: string}}
---- TODO: can this become part of a metatable for each highlight group so it is done at the point
----of usage
 local function set_highlight_names(map)
   for name, opts in pairs(map) do
     opts.hl_group = highlights.generate_name(name)

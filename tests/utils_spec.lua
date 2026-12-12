@@ -4,6 +4,13 @@ local utils = require("bufferline.utils")
 local constants = require("bufferline.constants")
 
 describe("Utils tests", function()
+  it("selects terminal icons by buffer type even when a command ends with a file extension", function()
+    require("bufferline").setup({})
+    local _, hl =
+      utils.get_icon({ path = "term://shell/script.lua", type = "terminal", directory = false, extension = "lua" })
+    assert.equals("DevIconTerminal", hl)
+  end)
+
   it("should correctly truncate a long name", function()
     local truncated = utils.truncate_name("/user/test/long/file/folder/name/extension", 10)
     assert.is_true(api.nvim_strwidth(truncated) <= 10)

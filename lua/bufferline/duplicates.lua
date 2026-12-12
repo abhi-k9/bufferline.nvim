@@ -116,7 +116,7 @@ function M.component(context)
       element.prefix_count,
       function(dir, depth) return truncate(dir, depth, options.max_prefix_length) end
     )
-    return { text = dir, highlight = hl.duplicate }
+    return { text = dir, highlight = hl.duplicate, attr = { escape = true } }
   end
 end
 

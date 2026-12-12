@@ -40,8 +40,7 @@ function Component:new(t)
   return t
 end
 
--- TODO: this should be handled based on the type of entity
--- e.g. a buffer should report if it's current but other things shouldn't
+-- Group markers override this with false. Focusable subclasses query Neovim.
 function Component:current() not_implemented("current") end
 
 ---Determine if the current view tab should be treated as the end of a section
@@ -50,7 +49,6 @@ function Component:is_end() return self.type:match("group") end
 
 ---@return bufferline.TabElement?
 function Component:as_element()
-  -- TODO: Figure out how to correctly type cast a component to a TabElement
   ---@diagnostic disable-next-line: return-type-mismatch
   if vim.tbl_contains({ "buffer", "tab" }, self.type) then return self end
 end
@@ -91,7 +89,7 @@ end
 
 function Tabpage:new(tab)
   tab.name = tab.name or fn.fnamemodify(tab.path, ":t")
-  assert(tab.buf, fmt("A tab must a have a buffer: %s", vim.inspect(tab)))
+  assert(tab.buf, "A tab must have a representative buffer")
   tab.modifiable = vim.bo[tab.buf].modifiable
   tab.modified = get_modified_state(tab.buffers)
   tab.buftype = vim.bo[tab.buf].buftype
@@ -184,25 +182,6 @@ function Buffer:visibility()
 end
 
 function Buffer:current() return api.nvim_get_current_buf() == self.id end
-
---- If the buffer is already part of state then it is existing
---- otherwise it is new
----@param components bufferline.TabElement[]
----@return boolean
-function Buffer:previously_opened(components)
-  return utils.find(function(component) return component.id == self.id end, components) ~= nil
-end
-
---- Find and return the index of the matching buffer (by id) in the list in state
----@param components bufferline.TabElement[]
-function Buffer:find_index(components)
-  for index, component in ipairs(components) do
-    if component.id == self.id then return index end
-  end
-end
-
----@param components bufferline.TabElement[]
-function Buffer:newly_opened(components) return not self:previously_opened(components) end
 
 function Buffer:visible() return fn.bufwinnr(self.id) > 0 end
 

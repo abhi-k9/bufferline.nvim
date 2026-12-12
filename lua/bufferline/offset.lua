@@ -53,6 +53,8 @@ local function get_section_text(size, highlight, offset, is_left)
       left, right = remainder - 1, 1
     end
   end
+  -- Offset labels can include paths containing literal tabline directives.
+  text = text:gsub("%%", "%%%%")
   local str = highlight.text .. padding:rep(left) .. text .. padding:rep(right)
   if not offset.separator then return str end
 

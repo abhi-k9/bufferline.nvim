@@ -84,20 +84,6 @@ local function get_valid_tabs()
   return vim.tbl_filter(function(t) return api.nvim_tabpage_is_valid(t) end, api.nvim_list_tabpages())
 end
 
----Filter the buffers to show based on the user callback passed in
----@param buf_nums integer[]
----@param callback fun(buf: integer, bufs: integer[]): boolean
----@return integer[]
-local function apply_buffer_filter(buf_nums, callback)
-  if type(callback) ~= "function" then return buf_nums end
-  local filtered = {}
-  for _, buf in ipairs(buf_nums) do
-    if callback(buf, buf_nums) then table.insert(filtered, buf) end
-  end
-  -- Even if every window buffer is filtered out, the tab still needs a label.
-  return next(filtered) and filtered or buf_nums
-end
-
 --- Get tab buffers based on open windows within the tab
 --- this is similar to tabpagebuflist but doesn't involve
 --- the viml round trip or the quirk where it occasionally returns
@@ -137,12 +123,12 @@ function M.get_components(state)
   for i, tab_num in ipairs(tabs) do
     local active_buf = get_active_buf_for_tab(tab_num)
     local buffers = get_tab_buffers(tab_num)
-    local buffer
+    local buffer = active_buf
     if filter then
-      buffers = apply_buffer_filter(buffers, filter)
-      buffer = filter(active_buf) and active_buf or buffers[1]
-    else
-      buffer = active_buf
+      local filtered = require("bufferline.buffers").filter(buffers, filter)
+      -- Keep the tab and its window list when every buffer is rejected.
+      if #filtered > 0 then buffers = filtered end
+      if not vim.tbl_contains(filtered, active_buf) then buffer = buffers[1] end
     end
     local path = get_buffer_name(buffer)
     local name = vim.t[tab_num].name

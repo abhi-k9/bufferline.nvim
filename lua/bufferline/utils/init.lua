@@ -107,20 +107,6 @@ function M.for_each(callback, list, matcher)
   end
 end
 
---- creates a table whose keys are tbl's values and the value of these keys
---- is their key in tbl (similar to vim.tbl_add_reverse_lookup)
---- this assumes that the values in tbl are unique and hashable (no nil/NaN)
---- @generic K,V
---- @param tbl table<K,V>
---- @return table<V,K>
-function M.tbl_reverse_lookup(tbl)
-  local ret = {}
-  for k, v in pairs(tbl) do
-    ret[v] = k
-  end
-  return ret
-end
-
 --- creates a table containing the forward and reversed mapping from the provided
 --- table.
 --- similar to the now deprecated vim.tbl_add_reverse_lookup
@@ -138,16 +124,6 @@ function M.tbl_add_reverse_lookup(tbl)
 end
 
 M.path_sep = fn.has("win32") == 1 and "\\" or "/"
-
---- A valid handle can still be unlisted. Check both fields when consuming a
---- getbufinfo() record that was collected without a buflisted filter.
---- @param buf table
-function M.is_valid(buf)
-  if not buf.bufnr or buf.bufnr < 1 then return false end
-  local valid = vim.api.nvim_buf_is_valid(buf.bufnr)
-  if not valid then return false end
-  return buf.listed == 1
-end
 
 ---@return integer
 function M.get_buf_count() return #fn.getbufinfo({ buflisted = 1 }) end
@@ -251,7 +227,9 @@ function M.get_icon(opts)
     if fn.exists("*WebDevIconsGetFileTypeSymbol") > 0 then return fn.WebDevIconsGetFileTypeSymbol(opts.path), "" end
     return "", ""
   end
-  if type == "terminal" then return webdev_icons.get_icon(type) end
+  -- Terminal names contain a command and working directory. Use the buffer
+  -- type as the extension so a command ending in ".lua" cannot select its icon.
+  if opts.type == "terminal" then return webdev_icons.get_icon("", "terminal", { default = true }) end
 
   local icon, hl = webdev_icons.get_icon(fn.fnamemodify(opts.path, ":t"), nil, {
     default = true,
@@ -282,6 +260,7 @@ end
 ---@param word_limit integer
 ---@return string
 function M.truncate_name(name, word_limit)
+  if word_limit <= 0 then return "" end
   if strwidth(name) <= word_limit then return name end
   -- truncate nicely by seeing if we can drop the extension first
   -- to make things fit if not then truncate abruptly

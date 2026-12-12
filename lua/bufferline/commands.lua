@@ -39,15 +39,19 @@ end
 ---@param id number
 ---@param after? function
 local function handle_user_command(command, id, after)
-  if not command then return end
+  if not command or command == "" then return end
   if type(command) == "function" then
     command(id)
     if after then after() end
   elseif type(command) == "string" then
-    -- Fix #574 without the scheduling the command the tabline does not refresh correctly
+    -- Defer Ex commands until Neovim has finished handling the click. A
+    -- subsequent setup may have replaced the action or the target's mode.
+    local options = config.options
+    local listed = config:is_bufferline() and api.nvim_buf_is_valid(id) and vim.bo[id].buflisted
     local is_valid = config:is_tabline() and api.nvim_tabpage_is_valid or api.nvim_buf_is_valid
     vim.schedule(function()
-      if not is_valid(id) then return end
+      if config.options ~= options or not is_valid(id) then return end
+      if listed and not vim.bo[id].buflisted then return end
       vim.cmd(fmt(command, id))
       if after then after() end
       ui.refresh()
@@ -152,8 +156,8 @@ function M.unpin_and_close(id)
   if not api.nvim_buf_is_loaded(target) and not vim.bo[target].buflisted then return handle_close(target) end
   handle_user_command(config.options.close_command, target, function()
     -- Wipes already release membership. :bdelete can leave a valid, unloaded buffer.
-    if groups.is_pinned(target) and not api.nvim_buf_is_loaded(target) and not vim.bo[target].buflisted then
-      groups.remove_element("pinned", { id = target })
+    if api.nvim_buf_is_valid(target) and not api.nvim_buf_is_loaded(target) and not vim.bo[target].buflisted then
+      groups.remove_id_from_manual_groupings(target)
     end
   end)
 end
@@ -178,89 +182,81 @@ end
 function M.get_current_element_index(current_state, opts)
   opts = opts or { include_hidden = false }
   local list = opts.include_hidden and current_state.__components or current_state.components
+  local current = get_current_element()
   for index, item in ipairs(list) do
     local element = item:as_element()
-    if element and element.id == get_current_element() then return index, element end
+    if element and element.id == current then return index, element end
   end
 end
 
----@param current_state bufferline.State
----@return number
-local get_last_pinned_index = function(current_state)
-  for index, item in ipairs(current_state.components) do
-    local element = item:as_element()
-    if element and not groups._is_pinned(element) then return index - 1 end
-  end
-  return 0
-end
-
---- Move the buffer at index `from_index` (or current index if not specified) to position `to_index`
---- @param to_index number negative indices are accepted (counting from the right instead of the left, e.g. -1 for the last position, -2 for the second-last, etc.)
---- @param from_index number?
-function M.move_to(to_index, from_index)
-  local index = from_index or M.get_current_element_index(state)
-  if not index then return utils.notify("Unable to find buffer to move, sorry", "warn") end
-  -- Calculate next index depending on the sign of `to_index`
-  local next_index = to_index > 0 and to_index or #state.components + 1 + to_index
-  if next_index >= 1 and next_index <= #state.components then
-    local item = state.components[index]
-    local destination_buf = state.components[next_index]
-    state.components[next_index] = item
-    state.components[index] = destination_buf
-    state.custom_sort = utils.get_ids(state.components)
-    local opts = config.options
-    if opts.persist_buffer_sort then utils.save_positions(state.custom_sort) end
-    ui.refresh()
-  end
-end
-
---- @param direction number
-function M.move(direction)
-  local index, element = M.get_current_element_index(state)
-  if not element then return end
-
-  local next_index = index + direction
-  if not config.options.move_wraps_at_ends or not index then return M.move_to(next_index, index) end
-
-  local last_pinned_index = get_last_pinned_index(state)
-  if groups._is_pinned(element) then
-    if next_index <= 0 then
-      next_index = last_pinned_index
-    elseif next_index > last_pinned_index then
-      next_index = 1
+-- Keep the native tab order in sync with jumps, :tabnext and :mksession.
+-- Moving a tab to the front of the remaining suffix leaves the placed prefix
+-- intact. nvim_win_call restores focus without triggering TabEnter handlers.
+local function apply_order(elements)
+  if config:is_tabline() then
+    local tabs = api.nvim_list_tabpages()
+    if #elements ~= #tabs then return ui.refresh() end
+    for _, tab in ipairs(elements) do
+      if not api.nvim_tabpage_is_valid(tab.id) then return ui.refresh() end
     end
+    for index, tab in ipairs(elements) do
+      if api.nvim_tabpage_get_number(tab.id) ~= index then
+        api.nvim_win_call(api.nvim_tabpage_get_win(tab.id), function() vim.cmd.tabmove(index - 1) end)
+      end
+    end
+    state.manual_tab_order = true
   else
-    if next_index <= last_pinned_index then
-      next_index = #state.components
-    elseif next_index > #state.components then
-      next_index = last_pinned_index + 1
-    end
+    state.custom_sort = utils.get_ids(elements)
+    if config.options.persist_buffer_sort then utils.save_positions(state.custom_sort) end
   end
-  M.move_to(next_index, index)
+  state.components = elements
+  ui.refresh()
 end
 
---- @param direction number
+--- Swap two one-based positions. Negative destinations count from the right.
+---@param to_index integer
+---@param from_index? integer
+function M.move_to(to_index, from_index)
+  local from = from_index or M.get_current_element_index(state)
+  local list = state.components
+  local to = to_index < 0 and #list + 1 + to_index or to_index
+  if not from or not list[from] or not list[to] or from == to then return end
+  local reordered = vim.list_slice(list)
+  reordered[from], reordered[to] = list[to], list[from]
+  apply_order(reordered)
+end
+
+--- Move within the current group. Wrapping also works when every entry is pinned.
+---@param direction integer
+function M.move(direction)
+  if direction == 0 then return end
+  local index, element = M.get_current_element_index(state)
+  if not index then return end
+  local items = state.components
+  local target = index + direction
+  if not items[target] or items[target].group ~= element.group then
+    if not config.options.move_wraps_at_ends then return end
+    target = index
+    while items[target - direction] and items[target - direction].group == element.group do
+      target = target - direction
+    end
+  end
+  M.move_to(target, index)
+end
+
+---@param direction integer
 function M.cycle(direction)
-  if vim.opt.showtabline == 0 then
-    if direction > 0 then vim.cmd("bnext") end
-    if direction < 0 then vim.cmd("bprev") end
+  if direction == 0 then return end
+  -- A hidden tabline may have no recent render. Let Neovim handle navigation
+  -- once in that case, even when a previous frame still exists.
+  if vim.o.showtabline == 0 then
+    if config:is_tabline() then return vim.cmd(direction > 0 and "tabnext" or "tabprevious") end
+    return vim.cmd(direction > 0 and "bnext" or "bprevious")
   end
   local index = M.get_current_element_index(state)
   if not index then return end
-  local length = #state.components
-  local next_index = index + direction
-
-  if next_index <= length and next_index >= 1 then
-    next_index = index + direction
-  elseif index + direction <= 0 then
-    next_index = length
-  else
-    next_index = 1
-  end
-
-  local item = state.components[next_index]
-  if not item then return utils.notify(fmt("This %s does not exist", item.type), "error") end
-  open_element(item.id)
+  local items = state.components
+  open_element(items[(index - 1 + direction) % #items + 1].id)
 end
 
 function M.get_elements()
@@ -295,7 +291,8 @@ function M.close_others()
   local index = M.get_current_element_index(state)
   if not index then return end
 
-  for i, item in ipairs(state.components) do
+  local targets = vim.list_slice(state.components)
+  for i, item in ipairs(targets) do
     if i ~= index then delete_element(item.id) end
   end
   ui.refresh()
@@ -305,11 +302,9 @@ end
 --- @param sort_by (string|function)?
 function M.sort_by(sort_by)
   if next(state.components) == nil then return utils.notify("Unable to find elements to sort, sorry", "warn") end
-  sorters.sort(state.components, { sort_by = sort_by })
-  state.custom_sort = utils.get_ids(state.components)
-  local opts = config.options
-  if opts.persist_buffer_sort then utils.save_positions(state.custom_sort) end
-  ui.refresh()
+  local elements = vim.list_slice(state.components)
+  sorters.sort(elements, { sort_by = sort_by })
+  apply_order(elements)
 end
 
 function M.rename_tab(args)

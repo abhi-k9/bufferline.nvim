@@ -63,7 +63,10 @@ local function bufferline(listed_buffers)
   local sorter = sorters.new({
     current_index = state.current_element_index,
     prev_components = state.components,
-    custom_sort = state.custom_sort,
+    -- Native tab order already comes from nvim_list_tabpages. Saved order
+    -- contains buffer numbers, which may coincide with unrelated tab handles.
+    custom_sort = not is_tabline and state.custom_sort or nil,
+    sort_by = is_tabline and (state.manual_tab_order or config.options.sort_by == "tabs") and "none" or nil,
   })
 
   components = not is_tabline and groups.render(components, sorter) or sorter(components)
@@ -235,11 +238,15 @@ end
 ---@param conf bufferline.UserConfig?
 function M.setup(conf)
   conf = conf or {}
+  -- No command should see entries, hover targets or indices from a previous
+  -- mode while waiting for Neovim to evaluate the new tabline expression.
+  state.reset_render()
   config.setup(conf)
   groups.setup(conf) -- Groups must be set up before the config is applied
   local preferences = config.apply()
-  require("bufferline.diagnostics").setup()
+  require("bufferline.diagnostics").setup(preferences.options.diagnostics)
   -- on loading (and reloading) the plugin's config reset all the highlights
+  highlights.reset_icon_hl_cache()
   highlights.set_all(preferences)
   hover.setup(preferences)
   setup_commands()
