@@ -68,6 +68,7 @@
 ---@field public sort_by? 'none' | 'insert_after_current' | 'insert_at_end' | 'id' | 'extension' | 'relative_directory' | 'directory' | 'tabs' | fun(buffer_a: bufferline.TabElement, buffer_b: bufferline.TabElement): boolean
 ---@field public diagnostics? false | 'nvim_lsp' | 'coc'
 ---@field public diagnostics_cache? boolean
+---@field public diagnostics_highlight_name? boolean
 ---@field public diagnostics_indicator? bufferline.DiagnosticIndicator | false
 ---@field public diagnostics_update_in_insert? boolean
 ---@field public diagnostics_update_on_event? boolean

@@ -26,6 +26,25 @@ describe("Utils tests", function()
     assert.is_equal(truncated, "filename.md" .. constants.ELLIPSIS)
   end)
 
+  it("keeps combining marks and removes only the final extension", function()
+    assert.equals("éc…", utils.truncate_name("éclair", 3))
+    assert.equals("abc.cpp2…", utils.truncate_name("abc.cpp2.cpp", 10))
+  end)
+
+  it("budgets wide ellipses and characters using the active display settings", function()
+    local original = vim.o.ambiwidth
+    vim.o.ambiwidth = "double"
+    local ok, err = pcall(function()
+      for _, name in ipairs({ "ééabc.de", "界x.txt", "👩‍💻.txt", "abc.cpp" }) do
+        for width = 1, 7 do
+          assert.is_true(api.nvim_strwidth(utils.truncate_name(name, width)) <= width)
+        end
+      end
+    end)
+    vim.o.ambiwidth = original
+    assert.is_true(ok, tostring(err))
+  end)
+
   it("should save/restore positions correctly", function()
     -- remove existing buffers
     vim.cmd("silent %bwipeout!")

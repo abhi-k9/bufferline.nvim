@@ -99,6 +99,23 @@ describe("cached Bufferline diagnostic counts", function()
     line.setup({})
   end)
 
+  it("can color just the diagnostic badge without overriding selected text", function()
+    local line = require("bufferline")
+    line.setup({
+      options = {
+        diagnostics = "nvim_lsp",
+        diagnostics_highlight_name = false,
+        diagnostics_indicator = function(n) return "E" .. n end,
+      },
+    })
+    api.nvim_set_current_buf(buffers[1])
+    api.nvim_buf_set_name(buffers[1], "active.lua")
+    publish(namespaces[1], buffers[1], { 1, 1 })
+    local raw = nvim_bufferline()
+    assert.is_truthy(raw:find("BufferLineBufferSelected#active.lua", 1, true))
+    assert.is_truthy(raw:find("BufferLineErrorDiagnosticSelected#E2", 1, true))
+  end)
+
   it("coalesces changes and refreshes only the affected buffer across namespaces", function()
     publish(namespaces[1], buffers[1], { 1 })
     publish(namespaces[2], buffers[1], { 2 })

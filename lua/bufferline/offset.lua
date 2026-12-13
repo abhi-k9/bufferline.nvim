@@ -37,7 +37,9 @@ local function get_section_text(size, highlight, offset, is_left)
   local alignment = offset.text_align or "center"
 
   if text_size + 2 >= size then
-    text, left, right = utils.truncate_name(text, size - 2), 1, 1
+    text = utils.truncate_name(text, size - 2)
+    left = math.min(size, 1)
+    right = size - left - api.nvim_strwidth(text)
   else
     local remainder = size - text_size
     local is_even, side = remainder % 2 == 0, remainder / 2
@@ -59,7 +61,7 @@ local function get_section_text(size, highlight, offset, is_left)
   if not offset.separator then return str end
 
   local sep_icon = type(offset.separator) == "string" and offset.separator or "│"
-  local sep = highlight.sep .. sep_icon
+  local sep = highlight.sep .. sep_icon:gsub("%%", "%%%%")
   return (not is_left and sep or "") .. str .. (is_left and sep or "")
 end
 
@@ -151,7 +153,6 @@ function M.get()
   local right = ""
   local left_size = 0
   local right_size = 0
-  local total_size = 0
   local sep_hl = highlights.hl(hls.offset_separator.hl_group)
 
   if offsets and #offsets > 0 then
@@ -162,19 +163,21 @@ function M.get()
       if layout[1] == t.ROW then
         local is_valid, win_id, is_left = is_offset_section(layout[2], offset)
         if is_valid and win_id then
-          local width = api.nvim_win_get_width(win_id) + (offset.padding or 0)
+          local width = math.max(0, api.nvim_win_get_width(win_id) + (offset.padding or 0))
 
           local hl_name = offset.highlight or guess_window_highlight(win_id) or config.highlights.fill.hl_group
 
           local hl = highlights.hl(hl_name)
           local component = get_section_text(width, { text = hl, sep = sep_hl }, offset, is_left)
 
-          total_size = total_size + width
+          if offset.separator then
+            width = width + api.nvim_strwidth(type(offset.separator) == "string" and offset.separator or "│")
+          end
 
           if is_left then
-            left, left_size = component, left_size + width
+            left, left_size = component, width
           else
-            right, right_size = component, right_size + width
+            right, right_size = component, width
           end
         end
       end
@@ -185,7 +188,7 @@ function M.get()
     right = right,
     left_size = left_size,
     right_size = right_size,
-    total_size = total_size,
+    total_size = left_size + right_size,
   }
 end
 

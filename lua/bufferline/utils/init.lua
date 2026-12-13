@@ -211,37 +211,37 @@ function M.get_icon(opts)
   return icon, hl
 end
 
--- truncate a string based on number of display columns/cells it occupies
--- so that multibyte characters are not broken up mid character
----@param str string
----@param col_limit integer
----@return string
-local function truncate_by_cell(str, col_limit)
-  if str and str:len() == strwidth(str) then return fn.strcharpart(str, 0, col_limit) end
-  local short = fn.strcharpart(str, 0, col_limit)
-  local width = strwidth(short)
-  while width > 1 and width > col_limit do
-    short = fn.strcharpart(short, 0, fn.strchars(short) - 1)
-    width = strwidth(short)
+-- strcharpart(..., true) keeps composing marks with their base. Search
+-- by character count, but accept a prefix only by its measured cell width.
+local function truncate_by_cell(str, limit)
+  local low, high = 0, limit
+  while low < high do
+    local mid = math.ceil((low + high) / 2)
+    if strwidth(fn.strcharpart(str, 0, mid, true)) <= limit then
+      low = mid
+    else
+      high = mid - 1
+    end
   end
-  return short
+  return fn.strcharpart(str, 0, low, true)
 end
 
---- Truncate a name being mindful of multibyte characters and append an ellipsis
 ---@param name string
 ---@param word_limit integer
 ---@return string
 function M.truncate_name(name, word_limit)
   if word_limit <= 0 then return "" end
   if strwidth(name) <= word_limit then return name end
-  -- truncate nicely by seeing if we can drop the extension first
-  -- to make things fit if not then truncate abruptly
+  local ellipsis = constants.ELLIPSIS
+  local budget = word_limit - strwidth(ellipsis)
+  if budget < 0 then return "." end
+  -- Drop only the final extension, never a matching substring in the stem.
   local ext = fn.fnamemodify(name, ":e")
-  if ext ~= "" and ext:match("^%w+$") then
-    local truncated = name:gsub("%." .. ext, "", 1)
-    if strwidth(truncated) < word_limit then return truncated .. constants.ELLIPSIS end
+  if ext:match("^%w+$") then
+    local stem = name:sub(1, -#ext - 2)
+    if strwidth(stem) <= budget then return stem .. ellipsis end
   end
-  return truncate_by_cell(name, word_limit - 1) .. constants.ELLIPSIS
+  return truncate_by_cell(name, budget) .. ellipsis
 end
 
 -- Optional UI segments can leave holes in the array before filtering.

@@ -122,6 +122,7 @@ you want to change. For tabpage defaults see |bufferline-tabpages|. >lua
             show_tab_indicators = true,
             diagnostics = false,
             diagnostics_cache = false,
+            diagnostics_highlight_name = true,
             diagnostics_update_in_insert = true,
             diagnostics_update_on_event = true,
             offsets = {},
@@ -276,6 +277,10 @@ Set `options.diagnostics` to "nvim_lsp" to show diagnostics from
 |vim.diagnostic|, or "coc" to use coc.nvim. The default is false.
 In buffer mode each entry summarizes its buffer's diagnostics. In tabs mode
 each entry counts each included buffer once, even across multiple splits.
+Set `diagnostics_highlight_name = false` to keep the filename and group
+icon in their normal colors while coloring the diagnostic badge. Supply
+an indicator function with this option to keep diagnostics visible.
+
 By default severity changes the label color. Set `diagnostics_indicator` to
 a function to add text. It receives the total, highest severity, counts by
 severity and a context whose `buffer` and `tab` fields refer to the entry.

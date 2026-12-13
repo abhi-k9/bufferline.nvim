@@ -94,7 +94,7 @@ function M.component(context)
   local options = context.options or config.options
   if options.numbers == "none" then return end
   local number_prefix = prefix(element, options.numbers)
-  if not number_prefix then return end
+  if not number_prefix or number_prefix == "" then return end
   return { highlight = context.current_highlights.numbers, text = number_prefix }
 end
 

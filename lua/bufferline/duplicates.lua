@@ -116,7 +116,9 @@ local function truncate(dir, depth, max_size)
     function(part) return utils.truncate_name(part, allowed_size) end,
     vim.split(dir, utils.path_sep)
   )
-  return table.concat(truncated, utils.path_sep)
+  -- Separators and wide ellipses also consume cells. Very deep paths may
+  -- not fit even after abbreviating each component independently.
+  return utils.truncate_name(table.concat(truncated, utils.path_sep), max_size)
 end
 
 --- @param context bufferline.RenderContext

@@ -671,6 +671,7 @@ local function get_defaults()
     diagnostics = false,
     diagnostics_cache = false,
     diagnostics_indicator = nil,
+    diagnostics_highlight_name = true,
     diagnostics_update_in_insert = true,
     diagnostics_update_on_event = true,
     offsets = {},

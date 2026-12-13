@@ -160,15 +160,19 @@ function M.component(context)
   local diagnostics = element.diagnostics
   if not diagnostics or not diagnostics.count or diagnostics.count < 1 then return end
 
-  -- An empty indicator still carries severity highlights to the label.
+  -- By default, even an empty indicator carries severity to the label.
   local indicator = ""
   if type(user_indicator) == "function" then
     local ctx = { buffer = element, tab = element }
     indicator = user_indicator(diagnostics.count, diagnostics.level, diagnostics.errors, ctx) or ""
   end
 
-  local highlight = highlights[diagnostics.level] or ""
   local diag_highlight = highlights[diagnostics.level .. "_diagnostic"] or highlights.diagnostic or ""
+  if opts.diagnostics_highlight_name == false then
+    if indicator == "" then return end
+    return { text = indicator, highlight = diag_highlight }
+  end
+  local highlight = highlights[diagnostics.level] or ""
   return {
     text = indicator,
     highlight = diag_highlight,
