@@ -316,7 +316,6 @@ function M.complete(arg_lead, cmd_line, cursor_pos) return names() end
 ---@param components bufferline.Component[]
 ---@return bufferline.Component[], bufferline.GroupMembers[]
 local function sort_by_groups(components)
-  local sorted = {}
   local clustered = generate_sublists(vim.tbl_count(group_state.user_groups))
   for index, tab in ipairs(components) do
     local buf = tab:as_element()
@@ -331,10 +330,9 @@ local function sort_by_groups(components)
         sublist.display_name = group.display_name
       end
       table.insert(sublist, { id = buf.id, index = index })
-      table.insert(sorted, buf)
     end
   end
-  return sorted, clustered
+  return components, clustered
 end
 
 function M.get_all() return group_state.user_groups end
@@ -382,10 +380,21 @@ end
 
 function M.handle_group_enter()
   if config:is_tabline() then return end
+  -- Most setups never collapse a group. Avoid scanning all entries on
+  -- every BufEnter when no group can change its visibility.
   local options = config.options
+  local needs_update = false
+  for _, group in ipairs(group_state.ordered) do
+    if group.auto_close or (group.hidden and options.groups.options.toggle_hidden_on_enter) then
+      needs_update = true
+      break
+    end
+  end
+  if not needs_update then return end
   local _, element = commands.get_current_element_index(state, { include_hidden = true })
   if not element or not element.group then return end
   local current_group = M.get_by_id(element.group)
+  if not current_group then return end
   if options.groups.options.toggle_hidden_on_enter then
     if current_group.hidden then M.set_hidden(current_group.id, false) end
   end

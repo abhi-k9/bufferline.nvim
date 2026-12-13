@@ -34,6 +34,26 @@ describe("Sorters - ", function()
     assert.same(ids, { 12, 2, 3, 8 })
   end)
 
+  it("computes directory keys at most once per entry and refreshes them on the next sort", function()
+    bufferline.setup({})
+    local list = {}
+    for i = 1, 100 do
+      list[i] = { path = tostring(i) .. ".lua" }
+    end
+    local original, calls = vim.fn.fnamemodify, 0
+    vim.fn.fnamemodify = function(...)
+      calls = calls + 1
+      return original(...)
+    end
+    local ok, err = pcall(sorters.sort, list, { sort_by = "directory" })
+    vim.fn.fnamemodify = original
+    assert.is_true(ok, tostring(err))
+    assert.is_true(calls <= #list)
+    list[1].path = "zzz.lua"
+    sorters.sort(list, { sort_by = "directory" })
+    assert.equals("zzz.lua", list[#list].path)
+  end)
+
   it("should sort by ID correctly", function()
     bufferline.setup({ options = { sort_by = "id" } })
     local bufs = { { id = 12 }, { id = 2 }, { id = 3 }, { id = 8 } }

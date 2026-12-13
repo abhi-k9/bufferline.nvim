@@ -94,12 +94,14 @@ describe("close policy", function()
   it("routes right-click through a custom or disabled close and stops a failing batch", function()
     local calls, warnings = 0, 0
     vim.notify = function() warnings = warnings + 1 end
-    line.setup({ options = {
-      close_command = function()
-        calls = calls + 1
-        error("refused")
-      end,
-    } })
+    line.setup({
+      options = {
+        close_command = function()
+          calls = calls + 1
+          error("refused")
+        end,
+      },
+    })
     local b = api.nvim_create_buf(true, false)
     api.nvim_create_buf(true, false)
     nvim_bufferline()

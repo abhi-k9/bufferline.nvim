@@ -6,26 +6,36 @@ local M = {}
 ---------------------------------------------------------------------------//
 local api, fn = vim.api, vim.fn
 
----@param path string
-local function full_path(path) return fn.fnamemodify(path, ":p") end
-
----@param path string
-local function is_relative_path(path) return full_path(path) ~= path end
-
----@type bufferline.Sorter
-local function sort_by_extension(a, b) return fn.fnamemodify(a.name, ":e") < fn.fnamemodify(b.name, ":e") end
-
----@type bufferline.Sorter
-local function sort_by_relative_directory(a, b)
-  local ra = is_relative_path(a.path)
-  local rb = is_relative_path(b.path)
-  if ra and not rb then return false end
-  if rb and not ra then return true end
-  return a.path < b.path
+-- Resolve paths at most once per entry and sort operation. A subsequent
+-- redraw can see a different working directory, name or formatter result.
+local function path_comparator(mode)
+  local keys = {}
+  local function key(item)
+    if not keys[item] then
+      if mode == "extension" then
+        keys[item] = fn.fnamemodify(item.name, ":e")
+      else
+        keys[item] = fn.fnamemodify(item.path, ":p")
+      end
+    end
+    return keys[item]
+  end
+  if mode == "relative_directory" then
+    return function(a, b)
+      local ra, rb = key(a) ~= a.path, key(b) ~= b.path
+      if ra ~= rb then return rb end
+      return a.path < b.path
+    end
+  end
+  return function(a, b) return key(a) < key(b) end
 end
 
----@type bufferline.Sorter
-local function sort_by_directory(a, b) return full_path(a.path) < full_path(b.path) end
+local function ascending_ids(elements)
+  for i = 2, #elements do
+    if elements[i].id < elements[i - 1].id then return false end
+  end
+  return true
+end
 
 ---@type bufferline.Sorter
 local function sort_by_id(a, b)
@@ -88,12 +98,8 @@ local function comparator(sort_by, opts)
   elseif sort_by == "tabs" then
     if not config:is_tabline() then return sort_by_tabs() end
     return function(a, b) return api.nvim_tabpage_get_number(a.id) < api.nvim_tabpage_get_number(b.id) end
-  elseif sort_by == "extension" then
-    return sort_by_extension
-  elseif sort_by == "directory" then
-    return sort_by_directory
-  elseif sort_by == "relative_directory" then
-    return sort_by_relative_directory
+  elseif sort_by == "extension" or sort_by == "directory" or sort_by == "relative_directory" then
+    return path_comparator(sort_by)
   elseif sort_by == "id" then
     return sort_by_id
   elseif type(sort_by) == "function" then
@@ -109,7 +115,9 @@ function M.new(opts)
   end
   local compare = comparator(sort_by, opts)
   return function(elements)
-    if compare then table.sort(elements, compare) end
+    if compare and #elements > 1 and (sort_by ~= "id" or not ascending_ids(elements)) then
+      table.sort(elements, compare)
+    end
     for index, buf in ipairs(elements) do
       buf.ordinal = index
     end

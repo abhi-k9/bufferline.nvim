@@ -446,7 +446,22 @@ local function get_tab_indicator(tab_indicators, options)
 end
 
 ---@return bufferline.Frame
-function M.new_frame() return { options = config.options, highlights = config.highlights, cache = {} } end
+function M.new_frame()
+  local tabs = config:is_tabline()
+  local visible = {}
+  if not tabs then
+    for _, win in ipairs(api.nvim_tabpage_list_wins(0)) do
+      visible[api.nvim_win_get_buf(win)] = true
+    end
+  end
+  return {
+    current = tabs and api.nvim_get_current_tabpage() or api.nvim_get_current_buf(),
+    visible = visible,
+    options = config.options,
+    highlights = config.highlights,
+    cache = {},
+  }
+end
 
 --- @param current_state bufferline.State
 --- @param element bufferline.TabElement
@@ -456,7 +471,7 @@ function M.element(current_state, element, frame)
   frame = frame or M.new_frame()
   -- Visibility can query Neovim windows. Resolve it once for all the segments
   -- in this frame, and never keep it on the long-lived buffer model.
-  local vis = element:visibility()
+  local vis = element:visibility(frame)
   local curr_hl = highlights.for_element(element, vis, frame)
   local ctx = {
     tab = element,

@@ -73,9 +73,9 @@ local function bufferline(listed_buffers)
   components = not is_tabline and groups.render(components, sorter) or sorter(components)
   -- Number labels and absolute jumps share the same focusable, unclipped list.
   state.set({ components = components })
-  local active, current_idx = utils.find(function(component) return component:current() end, state.components)
-  state.current_element_index = current_idx
   local frame = ui.new_frame()
+  local active, current_idx = utils.find(function(component) return component.id == frame.current end, state.components)
+  state.current_element_index = current_idx
   for position, element in ipairs(state.components) do
     element.jump_position = position
     ui.element(state, element, frame)

@@ -63,18 +63,22 @@ function M.get_components(state, listed_buffers)
   local components = {}
   local all_diagnostics = diagnostics.get(options)
   local Buffer = models.Buffer
-  for i, buf_id in ipairs(buf_nums) do
-    local buf = Buffer:new({
-      path = api.nvim_buf_get_name(buf_id),
-      id = buf_id,
-      ordinal = i,
-      number_ordinal = i,
-      diagnostics = all_diagnostics[buf_id],
-      name_formatter = options.name_formatter,
-    })
-    buf.letter = pick.get(buf)
-    buf.group = groups.set_id(buf)
-    components[i] = buf
+  for _, buf_id in ipairs(buf_nums) do
+    -- A user filter or formatter can wipe a later candidate.
+    if api.nvim_buf_is_valid(buf_id) then
+      local i = #components + 1
+      local buf = Buffer:new({
+        path = api.nvim_buf_get_name(buf_id),
+        id = buf_id,
+        ordinal = i,
+        number_ordinal = i,
+        diagnostics = all_diagnostics[buf_id],
+        name_formatter = options.name_formatter,
+      }, options)
+      buf.letter = pick.get(buf)
+      buf.group = groups.set_id(buf)
+      if api.nvim_buf_is_valid(buf_id) then components[i] = buf end
+    end
   end
 
   return duplicates.mark(components)

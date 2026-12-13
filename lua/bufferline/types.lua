@@ -22,7 +22,7 @@
 ---@alias bufferline.DiagnosticIndicator fun(count: number, level: string, errors: table<string, integer>, ctx: {buffer: bufferline.TabElement, tab: bufferline.TabElement}): string?
 
 ---@alias bufferline.HoverOptions {reveal: string[], delay: integer, enabled: boolean}
----@alias bufferline.IconFetcherOpts {directory: boolean, path: string, extension: string, filetype: string?, type: string}
+---@alias bufferline.IconFetcherOpts {directory: boolean, filename: string?, path: string, extension: string, filetype: string?, type: string}
 ---@alias bufferline.Command string | fun(id: integer) | false
 ---@alias bufferline.CustomArea fun(): table[]
 
@@ -146,7 +146,7 @@
 ---@field public duplicated bufferline.Duplicate
 ---@field public extension string the file extension
 ---@field public path string the full path to the file
----@field public visibility fun(self: bufferline.Tab): integer
+---@field public visibility fun(self: bufferline.Tab, frame?: bufferline.Frame): integer
 ---@field public current fun(self: bufferline.Tab): boolean
 ---@field public visible fun(self: bufferline.Tab): boolean
 ---@field public ancestor bufferline.AncestorSearch
@@ -174,7 +174,7 @@
 ---@field public render_compact? fun(name: string, width: integer): bufferline.Segment[]
 ---@field public group string?
 ---@field public length integer the length of the buffer component
----@field public visibility fun(self: bufferline.Buffer): integer
+---@field public visibility fun(self: bufferline.Buffer, frame?: bufferline.Frame): integer
 ---@field public current fun(self: bufferline.Buffer): boolean
 ---@field public visible fun(self: bufferline.Buffer): boolean
 ---@field public ancestor bufferline.AncestorSearch
@@ -213,6 +213,8 @@
 ---@field auto_close? boolean Collapse when switching groups
 
 ---@class bufferline.Frame
+---@field current integer
+---@field visible table<integer,boolean>
 ---@field options bufferline.Options
 ---@field highlights bufferline.Highlights
 ---@field cache table<string|false, table<integer, table<string, string>>>

@@ -51,7 +51,7 @@ function Component:is_end() return self.type:match("group") end
 ---@return bufferline.TabElement?
 function Component:as_element()
   ---@diagnostic disable-next-line: return-type-mismatch
-  if vim.tbl_contains({ "buffer", "tab" }, self.type) then return self end
+  if self.type == "buffer" or self.type == "tab" then return self end
 end
 
 ---Find the directory prefix of an element up to a certain depth
@@ -116,7 +116,8 @@ function Tabpage:new(tab)
 end
 
 --- @return bufferline.Visibility
-function Tabpage:visibility()
+function Tabpage:visibility(frame)
+  if frame then return frame.current == self.id and visibility.SELECTED or visibility.NONE end
   if self:current() then return visibility.SELECTED end
   if self:visible() then return visibility.INACTIVE end
   return visibility.NONE
@@ -143,23 +144,30 @@ local Buffer = Component:new({ type = "buffer" })
 ---create a new buffer class
 ---@param buf bufferline.Buffer
 ---@return bufferline.Buffer
-function Buffer:new(buf)
+function Buffer:new(buf, options)
   assert(buf, "A buffer must be passed to create a buffer class")
-  buf.modifiable = vim.bo[buf.id].modifiable
-  buf.modified = vim.bo[buf.id].modified
-  buf.buftype = vim.bo[buf.id].buftype
+  options = options or require("bufferline.config").options
+  local target = { buf = buf.id }
+  buf.modifiable = api.nvim_get_option_value("modifiable", target)
+  buf.modified = api.nvim_get_option_value("modified", target)
+  buf.buftype = api.nvim_get_option_value("buftype", target)
   buf.extension = fn.fnamemodify(buf.path, ":e")
-  local is_directory = fn.isdirectory(buf.path) > 0
-  buf.icon, buf.icon_highlight = utils.get_icon({
-    filetype = vim.bo[buf.id].filetype,
-    directory = is_directory,
-    path = buf.path,
-    extension = buf.extension,
-    type = buf.buftype,
-  })
+  local filename = fn.fnamemodify(buf.path, ":t")
+  local is_directory = buf.path ~= "" and fn.isdirectory(buf.path) > 0
+  buf.icon, buf.icon_highlight = "", ""
+  if options.show_buffer_icons or options.get_element_icon then
+    buf.icon, buf.icon_highlight = utils.get_icon({
+      filetype = options.get_element_icon and api.nvim_get_option_value("filetype", target) or nil,
+      filename = not options.get_element_icon and filename or nil,
+      directory = is_directory,
+      path = buf.path,
+      extension = buf.extension,
+      type = buf.buftype,
+    })
+  end
   local name = "[No Name]"
   if buf.path and #buf.path > 0 then
-    name = fn.fnamemodify(buf.path, ":t")
+    name = filename
     name = is_directory and name .. "/" or name
   end
 
@@ -175,7 +183,11 @@ function Buffer:new(buf)
 end
 
 ---@return bufferline.Visibility
-function Buffer:visibility()
+function Buffer:visibility(frame)
+  if frame then
+    if frame.current == self.id then return visibility.SELECTED end
+    return frame.visible[self.id] and visibility.INACTIVE or visibility.NONE
+  end
   if self:current() then return visibility.SELECTED end
   if self:visible() then return visibility.INACTIVE end
   return visibility.NONE

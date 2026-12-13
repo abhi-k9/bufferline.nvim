@@ -2,12 +2,12 @@ local api = vim.api
 local line = require("bufferline")
 
 describe("listed buffers during redraw", function()
-  local getbufinfo, gettabinfo = vim.fn.getbufinfo, vim.fn.gettabinfo
+  local list_bufs, gettabinfo = api.nvim_list_bufs, vim.fn.gettabinfo
   local showtabline
 
   before_each(function() showtabline = vim.o.showtabline end)
   after_each(function()
-    vim.fn.getbufinfo, vim.fn.gettabinfo = getbufinfo, gettabinfo
+    api.nvim_list_bufs, vim.fn.gettabinfo = list_bufs, gettabinfo
     vim.cmd("silent! tabonly!")
     vim.cmd("silent! %bwipeout!")
     vim.o.showtabline = showtabline
@@ -27,9 +27,9 @@ describe("listed buffers during redraw", function()
       },
     })
     local calls = 0
-    vim.fn.getbufinfo = function(...)
+    api.nvim_list_bufs = function(...)
       calls = calls + 1
-      return getbufinfo(...)
+      return list_bufs(...)
     end
     local function check(expected, visibility)
       calls = 0
@@ -46,6 +46,29 @@ describe("listed buffers during redraw", function()
     check({ first }, 0)
   end)
 
+  it("keeps visibility local to the active tab and updates it after closing a split", function()
+    line.setup({ options = { show_buffer_icons = false } })
+    api.nvim_buf_set_name(0, "visible.lua")
+    vim.cmd.new()
+    assert.is_truthy(nvim_bufferline():find("BufferLineBufferVisible#visible.lua", 1, true))
+    vim.cmd.only()
+    assert.is_truthy(nvim_bufferline():find("BufferLineBackground#visible.lua", 1, true))
+  end)
+
+  it("skips candidates wiped by an earlier formatter", function()
+    local first = api.nvim_get_current_buf()
+    local other = api.nvim_create_buf(true, false)
+    line.setup({
+      options = {
+        name_formatter = function(item)
+          if item.bufnr == first then api.nvim_buf_delete(other, {}) end
+        end,
+      },
+    })
+    nvim_bufferline()
+    assert.equals(1, #line.get_elements().elements)
+  end)
+
   it("skips unused tab metadata but keeps the tab close button", function()
     line.setup({})
     vim.fn.gettabinfo = function() error("queried metadata for invisible tab indicators") end
@@ -58,7 +81,7 @@ describe("listed buffers during redraw", function()
   it("toggles tabs independently of the listed buffer count", function()
     line.setup({ options = { mode = "tabs", always_show_bufferline = false } })
     api.nvim_create_buf(true, false)
-    vim.fn.getbufinfo = function() error("tab mode collected buffer information") end
+    api.nvim_list_bufs = function() error("tab mode collected buffer information") end
     nvim_bufferline()
     assert.equals(0, vim.o.showtabline)
     vim.cmd.tabnew()

@@ -96,14 +96,16 @@ end
 M.path_sep = fn.has("win32") == 1 and "\\" or "/"
 
 ---@return integer
-function M.get_buf_count() return #fn.getbufinfo({ buflisted = 1 }) end
+function M.get_buf_count() return #M.get_valid_buffers() end
 
 ---@return integer[]
 function M.get_valid_buffers()
-  local bufs = fn.getbufinfo({ buflisted = 1 })
-  local valid_bufs = {}
-  for i, buf in ipairs(bufs) do
-    valid_bufs[i] = buf.bufnr
+  -- getbufinfo also copies every buffer's variables, marks and windows.
+  -- Scope changes buflisted on tab switches, so take a fresh snapshot.
+  local valid_bufs, opts = {}, {}
+  for _, buf in ipairs(api.nvim_list_bufs()) do
+    opts.buf = buf
+    if api.nvim_get_option_value("buflisted", opts) then valid_bufs[#valid_bufs + 1] = buf end
   end
   return valid_bufs
 end
@@ -201,7 +203,7 @@ function M.get_icon(opts)
   -- type as the extension so a command ending in ".lua" cannot select its icon.
   if opts.type == "terminal" then return webdev_icons.get_icon("", "terminal", { default = true }) end
 
-  local icon, hl = webdev_icons.get_icon(fn.fnamemodify(opts.path, ":t"), nil, {
+  local icon, hl = webdev_icons.get_icon(opts.filename or fn.fnamemodify(opts.path, ":t"), nil, {
     default = true,
   })
 
