@@ -54,6 +54,19 @@ function M.set(new_state)
     end
     state[key] = value
   end
+
+  -- A hover event may be the last mouse movement for many redraws. Match
+  -- its ID against the new viewport so it cannot retain an obsolete frame.
+  if new_state.visible_components and state.hovered then
+    local id = state.hovered.id
+    state.hovered = nil
+    for _, item in ipairs(state.visible_components) do
+      if item.id == id then
+        state.hovered = item
+        break
+      end
+    end
+  end
 end
 
 return setmetatable(M, {
