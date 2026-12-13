@@ -299,6 +299,14 @@ enable/disable notifications. Error, warning, info and hint totals remain
 exact regardless of diagnostic volume; no sampling or count limit is used.
 Insert/replace updates follow `vim.diagnostic.config().update_in_insert`.
 CoC retains its own provider and `diagnostics_update_in_insert` policy.
+SessionLoadPost invalidates the cache even if order persistence is off.
+While 'eventignore' suppresses DiagnosticChanged or BufWipeout the plugin
+reads live counts. Restoring the option normally invalidates the cache.
+Producers using :noautocmd or skipping OptionSet can explicitly request a
+fresh read after the batch with `require('bufferline').refresh_diagnostics()`.
+This also clears the frozen native snapshot and schedules a redraw. It
+preserves pins, ordering and other settings.
+
 Calling `require('bufferline').setup()` resets cached results and event ownership.
 The cache does not replace any Neovim diagnostic API. Returned summaries are
 read-only; indicators must not mutate the diagnostics_dict argument.

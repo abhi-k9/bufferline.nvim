@@ -168,7 +168,21 @@ local function attach()
   attachment = { get = get, group = group }
 end
 
+-- A blanket "all" can have exceptions. Even in that case a live read is
+-- safe. Avoid relying on an OptionSet event while OptionSet itself is muted.
+function M.events_ignored(value)
+  if value == "" then return false end
+  for event in value:lower():gmatch("[^,]+") do
+    if event == "all" or event == "diagnosticchanged" or event == "bufwipeout" then return true end
+  end
+  return false
+end
+
 function M.get(buffers)
+  if M.events_ignored(vim.o.eventignore) then
+    M.reset()
+    return M.scan(buffers)
+  end
   if not attachment then attach() end
   return attachment.get(buffers)
 end

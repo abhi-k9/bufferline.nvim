@@ -53,6 +53,30 @@ describe("diagnostic redraw lifecycle", function()
     assert.is_truthy(nvim_bufferline():find("warning3", 1, true))
   end)
 
+  it("reseeds even when diagnostic events are suppressed between frames", function()
+    -- Plenary runs this file before VimEnter, when Neovim skips OptionSet.
+    -- A -l process exercises real option notifications after startup.
+    local cmd =
+      { vim.v.progpath, "--headless", "-u", "NONE", "-i", "NONE", "-l", "tests/manual/diagnostic_events.lua", "." }
+    local result = vim.system(cmd, { text = true }):wait(5000)
+    assert.equals(0, result.code, result.stderr)
+  end)
+
+  it("lets a silent producer invalidate native counts without resetting navigation", function()
+    local id = api.nvim_get_current_buf()
+    setup(true)
+    api.nvim_buf_set_name(id, vim.fn.tempname())
+    line.toggle_pin(id)
+    publish(ns, id, 1, 1)
+    assert.is_truthy(nvim_bufferline():find("error1", 1, true))
+    -- A nested producer can suppress OptionSet as well as DiagnosticChanged.
+    -- Simulate that missing notification without relying on startup timing.
+    vim.cmd(("noautocmd lua vim.diagnostic.set(%d, %d, {{lnum=0, col=0, severity=2, message='new'}})"):format(ns, id))
+    line.refresh_diagnostics()
+    assert.is_truthy(nvim_bufferline():find("warning1", 1, true))
+    assert.is_true(line.is_pinned(id))
+  end)
+
   it("counts dense sources exactly and falls back for incomplete inventories", function()
     local first, second = api.nvim_get_current_buf(), api.nvim_create_buf(false, false)
     publish(ns, first, 4100, 3)

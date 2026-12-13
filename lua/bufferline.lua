@@ -109,6 +109,14 @@ local function bufferline(listed_buffers, buffers_snapshot)
   return tabline.str, tabline.segments
 end
 
+--- Invalidate native diagnostic summaries after a producer used :noautocmd.
+--- The next redraw re-reads Neovim without rebuilding pins or manual order.
+function M.refresh_diagnostics()
+  if config.options.diagnostics ~= "nvim_lsp" then return end
+  require("bufferline.diagnostics").reset_native()
+  ui.refresh()
+end
+
 --- Reapply the saved order after a session loader has created its buffers.
 function M.restore_order()
   if not config.options.persist_buffer_sort then return end
@@ -173,9 +181,19 @@ local function setup_autocommands(conf)
     -- Cache invalidation must also run when manual order persistence is off.
     api.nvim_create_autocmd("SessionLoadPost", {
       group = BUFFERLINE_GROUP,
+      callback = M.refresh_diagnostics,
+    })
+    -- A silent batch may start and finish between two redraws. Drop the
+    -- index when notifications resume, preserving any frozen insert snapshot.
+    api.nvim_create_autocmd("OptionSet", {
+      group = BUFFERLINE_GROUP,
+      pattern = "eventignore",
       callback = function()
-        require("bufferline.diagnostics").reset_native()
-        ui.refresh()
+        local cache = package.loaded["bufferline.diagnostic_cache"]
+        if cache and cache.events_ignored(vim.v.option_old) then
+          cache.reset()
+          ui.refresh()
+        end
       end,
     })
   end
