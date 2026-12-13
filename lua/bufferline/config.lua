@@ -644,6 +644,7 @@ local function get_defaults()
     -- background highlight doesn't appear in the middle
     -- alternatives:  right aligned => ▕ ▐ ,  left aligned => ▍
     indicator = { icon = constants.indicator, style = "icon" },
+    clickable_trunc_markers = false,
     left_trunc_marker = "",
     right_trunc_marker = "",
     separator_style = "thin",

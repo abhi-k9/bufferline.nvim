@@ -47,12 +47,12 @@ function M.clip(before, current, after, width, marker)
     if left + current.length + right + markers <= width then break end
     if first <= #before.items and (left >= right or last == 0) then
       left = left - before.items[first].length
+      if before.items[first].focusable ~= false then marker.left_count = marker.left_count + 1 end
       first = first + 1
-      marker.left_count = marker.left_count + 1
     elseif last > 0 then
       right = right - after.items[last].length
+      if after.items[last].focusable ~= false then marker.right_count = marker.right_count + 1 end
       last = last - 1
-      marker.right_count = marker.right_count + 1
     end
     -- Preserve the active label when even the truncation counts won't fit.
     if current.length + markers > width then

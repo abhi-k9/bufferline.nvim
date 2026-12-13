@@ -104,6 +104,7 @@ you want to change. For tabpage defaults see |bufferline-tabpages|. >lua
             buffer_close_icon = "",
             modified_icon = "●",
             close_icon = "",
+            clickable_trunc_markers = false,
             left_trunc_marker = "",
             right_trunc_marker = "",
             tab_size = 18,
@@ -404,6 +405,22 @@ pin metadata to clear the previous session's global. For older session scripts
 or custom loaders which omit that event, emit SessionLoadPre before restoring
 globals and SessionLoadPost afterwards. Re-save old scripts with Neovim 0.12.
 
+                                                      *bufferline.toggle_pin()*
+`require('bufferline').toggle_pin(bufnr)` toggles a listed, accepted
+buffer in the current scope without switching windows. Omit the number
+or pass 0 for the current buffer. It does nothing in tabs mode.
+
+                                                      *bufferline.get_elements()*
+`require('bufferline').get_elements()` returns {mode, elements} with the
+last focusable order. Entries contain id, name and path. Pass
+`{ refresh = true }` to collect the live order without drawing the UI.
+This includes off-screen entries and skips collapsed groups.
+
+                                                      *bufferline.close()*
+`require('bufferline').close(id)` applies the configured close action to
+a listed buffer number or valid tabpage handle for the active mode.
+Ex commands run on the next event loop turn.
+
                                                            *bufferline.is_pinned()*
 `require('bufferline').is_pinned(bufnr)` returns a boolean indicating whether
 the buffer is pinned. 0 denotes the current buffer; invalid/deleted handles
@@ -609,7 +626,14 @@ commands in Vimscript, use the following lines. >vim
 buffers in the current scope, including buffers clipped by width and buffers
 in collapsed groups. In tabs mode it lists tabpages. Duplicate labels include
 directory names when available, and pinned and modified buffers are marked.
-Lua callers can use `require('bufferline').select()`.
+Focusable entries show their jump position. Duplicate buffer names also
+show their buffer number. A choice expires after a new picker, setup or
+tab switch. Lua callers can use `require('bufferline').select()`.
+
+Set `clickable_trunc_markers = true` to open this list by left-clicking
+a hidden-entry count or its arrow. Letter picking targets the visible
+entries. When the alphabet is short, keys go to entries near the active
+one. Use <Esc> or CTRL-C to cancel.
 
 Set `pick.alphabet` to a string of distinct single characters to choose
 the available keys. Characters are matched literally, including punctuation

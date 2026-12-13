@@ -47,6 +47,14 @@ function M.filter(buf_nums, callback)
   return filtered
 end
 
+-- Revalidate a single delayed action against the live tab scope.
+function M.accepts(id)
+  if type(id) ~= "number" or id <= 0 or not api.nvim_buf_is_valid(id) or not vim.bo[id].buflisted then return false end
+  local filter = config.options.custom_filter
+  if type(filter) ~= "function" then return true end
+  return filter(id, utils.get_valid_buffers()) and api.nvim_buf_is_valid(id) and vim.bo[id].buflisted
+end
+
 ---Return a list of the buffers open in nvim as Components
 ---@param state bufferline.State
 ---@param listed_buffers? integer[]

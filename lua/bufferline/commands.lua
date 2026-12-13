@@ -22,7 +22,7 @@ local api = vim.api
 local function open_element(id)
   if config:is_tabline() then
     if api.nvim_tabpage_is_valid(id) then api.nvim_set_current_tabpage(id) end
-  elseif api.nvim_buf_is_valid(id) then
+  elseif api.nvim_buf_is_valid(id) and vim.bo[id].buflisted then
     api.nvim_set_current_buf(id)
   end
 end
@@ -119,13 +119,23 @@ end
 
 function M.pick() pick.choose_then(open_element) end
 
-function M.select()
+local pending_selection
+
+function M.select(components)
   local tab_mode = config:is_tabline()
+  local origin, options = api.nvim_get_current_tabpage(), config.options
+  local request = {}
+  pending_selection = request
+  local position = 0
   local items, counts = {}, {}
   -- Include clipped and collapsed entries. as_element() skips group markers.
-  for _, component in ipairs(state.__components) do
+  for _, component in ipairs(components) do
     local element = component:as_element()
     if element then
+      if not element.hidden then
+        position = position + 1
+        element.jump_position = position
+      end
       items[#items + 1] = element
       counts[element.name] = (counts[element.name] or 0) + 1
     end
@@ -135,22 +145,30 @@ function M.select()
     prompt = tab_mode and "Select tabpage" or "Select buffer",
     kind = tab_mode and "bufferline_tabpage" or "bufferline_buffer",
     format_item = function(item)
-      local label = item.name
+      local label = (item.jump_position and item.jump_position .. "  " or "") .. item.name
       if counts[item.name] > 1 then
         if tab_mode and api.nvim_tabpage_is_valid(item.id) then
           label = label .. " [tab " .. api.nvim_tabpage_get_number(item.id) .. "]"
         end
         local directory = item.path ~= "" and vim.fn.fnamemodify(item.path, ":~:.:h")
         if directory then label = label .. " — " .. directory end
+        if not tab_mode then label = "[#" .. item.id .. "] " .. label end
       end
       if not tab_mode and groups.is_pinned(item.id) then label = label .. " [pinned]" end
       if item.modified then label = label .. " [modified]" end
       return label
     end,
   }, function(item)
-    -- The picker can stay open while the target disappears or setup changes mode.
-    if not item or tab_mode ~= config:is_tabline() then return end
-    if tab_mode or (api.nvim_buf_is_valid(item.id) and vim.bo[item.id].buflisted) then open_element(item.id) end
+    -- Providers can invoke a callback late, twice, or after another picker.
+    if pending_selection ~= request then return end
+    pending_selection = nil
+    if not item or config.options ~= options or origin ~= api.nvim_get_current_tabpage() then return end
+    if not vim.tbl_contains(items, item) or not valid_target(item.id) then return end
+    if not tab_mode and not require("bufferline.buffers").accepts(item.id) then return end
+    if not tab_mode and item.hidden and options.groups.options.toggle_hidden_on_enter then
+      groups.set_hidden(item.group, false)
+    end
+    open_element(item.id)
   end)
 end
 
@@ -255,14 +273,14 @@ function M.cycle(direction)
   open_element(items[(index - 1 + direction) % #items + 1].id)
 end
 
-function M.get_elements()
-  return {
-    mode = config.options.mode,
-    elements = vim.tbl_map(
-      function(elem) return { id = elem.id, name = elem.name, path = elem.path } end,
-      state.components
-    ),
-  }
+function M.get_elements(components)
+  local elements = {}
+  for _, item in ipairs(components or state.components) do
+    if item.focusable ~= false and not item.hidden then
+      elements[#elements + 1] = { id = item.id, name = item.name, path = item.path }
+    end
+  end
+  return { mode = config.options.mode, elements = elements }
 end
 
 ---@alias Direction 'left' | 'right'
@@ -270,11 +288,15 @@ end
 -- Recheck each target before invoking the next action. A buffer number must
 -- never become a tab handle halfway through the loop.
 local function close_matching(direction)
-  local index = M.get_current_element_index(state)
+  -- The current tab's listed buffers, filter and order can all change
+  -- before the next tabline evaluation. Never close from a stale frame.
+  local elements = require("bufferline").get_elements({ refresh = true }).elements
+  local current = get_current_element()
+  local _, index = utils.find(function(item) return item.id == current end, elements)
   if not index then return end
   local options = config.options
   local tab = api.nvim_get_current_tabpage()
-  for i, item in ipairs(vim.list_slice(state.components)) do
+  for i, item in ipairs(elements) do
     if config.options ~= options then break end
     local wanted = (not direction and i ~= index)
       or (direction == "left" and i < index)
@@ -313,5 +335,12 @@ end
 _G.___bufferline_private.handle_close = M.close
 _G.___bufferline_private.handle_click = handle_click
 _G.___bufferline_private.handle_group_click = handle_group_click
+_G.___bufferline_private.handle_truncation = function(_, _, button)
+  if button ~= "l" then return end
+  local options, tab = config.options, api.nvim_get_current_tabpage()
+  vim.schedule(function()
+    if options == config.options and tab == api.nvim_get_current_tabpage() then require("bufferline").select() end
+  end)
+end
 
 return M

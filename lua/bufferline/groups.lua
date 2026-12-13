@@ -366,10 +366,13 @@ function M.action(name, action)
   end
 end
 
-function M.toggle_pin()
+--- Toggle a listed buffer without borrowing its window or moving focus.
+---@param id? integer
+function M.toggle_pin(id)
   if config:is_tabline() then return end
-  local _, element = commands.get_current_element_index(state)
-  if not element then return end
+  if id == nil or id == 0 then id = api.nvim_get_current_buf() end
+  if not require("bufferline.buffers").accepts(id) then return end
+  local element = { id = id }
   if M._is_pinned(element) then
     M.remove_element("pinned", element)
   else

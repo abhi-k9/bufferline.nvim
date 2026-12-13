@@ -28,7 +28,8 @@ local M = {
   cycle = commands.cycle,
   sort_by = commands.sort_by,
   pick = commands.pick,
-  get_elements = commands.get_elements,
+  toggle_pin = groups.toggle_pin,
+  close = commands.close,
   is_pinned = groups.is_pinned,
   restore_pins = groups.restore_pins,
   close_with_pick = commands.close_with_pick,
@@ -53,8 +54,8 @@ local M = {
 -----------------------------------------------------------------------------//
 
 --- @param listed_buffers? integer[]
---- @return string, bufferline.Segment[][]
-local function bufferline(listed_buffers)
+--- @return bufferline.Component[]
+local function collect(listed_buffers)
   local is_tabline = config:is_tabline()
   local components = is_tabline and tabpages.get_components(state) or buffers.get_components(state, listed_buffers)
 
@@ -70,12 +71,20 @@ local function bufferline(listed_buffers)
     sort_by = native_order and "none" or nil,
   })
 
-  components = not is_tabline and groups.render(components, sorter) or sorter(components)
+  return not is_tabline and groups.render(components, sorter) or sorter(components)
+end
+
+--- @param listed_buffers? integer[]
+--- @return string, bufferline.Segment[][]
+local function bufferline(listed_buffers)
+  local is_tabline = config:is_tabline()
+  local components = collect(listed_buffers)
   -- Number labels and absolute jumps share the same focusable, unclipped list.
   state.set({ components = components })
   local frame = ui.new_frame()
   local active, current_idx = utils.find(function(component) return component.id == frame.current end, state.components)
   state.current_element_index = current_idx
+  if state.is_picking then require("bufferline.pick").prioritize(state.components, current_idx) end
   for position, element in ipairs(state.components) do
     element.jump_position = position
     ui.element(state, element, frame)
@@ -107,9 +116,12 @@ end
 --- Open an element using the user's vim.ui.select provider.
 function M.select()
   -- A scope or group may have changed since Neovim last drew the tabline.
-  bufferline()
-  commands.select()
+  commands.select(collect())
 end
+
+--- Get the last focusable order or take a live snapshot without rendering.
+---@param opts? {refresh?: boolean}
+function M.get_elements(opts) return commands.get_elements(opts and opts.refresh and collect() or state.components) end
 
 --- Setup and visibility events can run while the tabline is hidden. Count on
 --- demand there so opening a second buffer or tab can show the line again.
@@ -212,7 +224,7 @@ local function setup_commands()
   command("BufferLineSortByRelativeDirectory", function() M.sort_by("relative_directory") end)
   command("BufferLineSortByTabs", function() M.sort_by("tabs") end)
   command("BufferLineGoToBuffer", function(opts) M.go_to(opts.args, true) end, { nargs = 1 })
-  command("BufferLineTogglePin", function() groups.toggle_pin() end, { nargs = 0 })
+  command("BufferLineTogglePin", function() M.toggle_pin() end, { nargs = 0 })
   command("BufferLineTabRename", function(opts) M.rename_tab(opts.fargs) end, { nargs = "*" })
   command("BufferLineGroupClose", function(opts) groups.action(opts.args, "close") end, {
     nargs = 1,

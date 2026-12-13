@@ -42,6 +42,7 @@
 ---@field public right_mouse_command? bufferline.Command
 ---@field public middle_mouse_command? bufferline.Command
 ---@field public indicator? bufferline.Indicator
+---@field public clickable_trunc_markers? boolean
 ---@field public left_trunc_marker? string
 ---@field public right_trunc_marker? string
 ---@field public separator_style? string | {[1]: string, [2]: string}

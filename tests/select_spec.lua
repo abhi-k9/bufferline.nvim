@@ -80,3 +80,96 @@ describe("BufferLineSelect", function()
     assert.equals(first, api.nvim_get_current_tabpage())
   end)
 end)
+
+describe("delayed choices and live actions", function()
+  local select, getchar = vim.ui.select, vim.fn.getchar
+  after_each(function()
+    vim.ui.select, vim.fn.getchar = select, getchar
+    vim.cmd("silent! tabonly!")
+    vim.cmd("silent! %bwipeout!")
+    line.setup({})
+  end)
+
+  it("rejects superseded, cancelled, filtered and cross-tab responses", function()
+    local target = api.nvim_get_current_buf()
+    local keep = api.nvim_create_buf(true, false)
+    api.nvim_set_current_buf(keep)
+    local accepted = true
+    local opts = { options = { custom_filter = function(id) return accepted or id ~= target end } }
+    line.setup(opts)
+    local choices = {}
+    vim.ui.select = function(items, _, callback)
+      choices[#choices + 1] = function() callback(items[1]) end
+    end
+    line.select()
+    line.select()
+    choices[1]()
+    assert.equals(keep, api.nvim_get_current_buf())
+    accepted = false
+    choices[2]()
+    assert.equals(keep, api.nvim_get_current_buf())
+    accepted = true
+    line.select()
+    line.setup(opts)
+    choices[3]()
+    assert.equals(keep, api.nvim_get_current_buf())
+    line.select()
+    vim.cmd.tabnew()
+    local new = api.nvim_get_current_buf()
+    choices[4]()
+    assert.equals(new, api.nvim_get_current_buf())
+  end)
+
+  it("targets a listed buffer before any redraw without borrowing its window", function()
+    local source = api.nvim_get_current_buf()
+    local id = api.nvim_create_buf(true, false)
+    line.setup({})
+    line.toggle_pin(id)
+    assert.is_true(line.is_pinned(id))
+    assert.equals(source, api.nvim_get_current_buf())
+    assert.equals(id, line.get_elements({ refresh = true }).elements[1].id)
+    vim.bo[id].buflisted = false
+    line.toggle_pin(id)
+    assert.is_true(line.is_pinned(id))
+    assert.equals(1, #line.get_elements({ refresh = true }).elements)
+  end)
+
+  it("keeps a key for a late active entry and restores state on interruption", function()
+    for _ = 1, 10 do
+      api.nvim_set_current_buf(api.nvim_create_buf(true, false))
+    end
+    line.setup({ options = { pick = { alphabet = "ab" }, compact = true } })
+    state.is_picking = true
+    nvim_bufferline()
+    assert.equals("b", state.components[#state.components].letter)
+    state.is_picking = false
+    local called = false
+    vim.fn.getchar = function()
+      called = true
+      error("interrupted")
+    end
+    line.pick()
+    assert.is_true(called)
+    assert.is_false(state.is_picking)
+  end)
+
+  it("does not close an unseen entry or reuse a key after a setup", function()
+    local calls = 0
+    local opts = { options = { close_command = function() calls = calls + 1 end } }
+    line.setup(opts)
+    for _ = 1, 10 do
+      api.nvim_create_buf(true, false)
+    end
+    nvim_bufferline()
+    vim.fn.getchar = function() return vim.fn.char2nr(state.components[#state.components].letter) end
+    line.close_with_pick()
+    vim.fn.getchar = function()
+      local key = state.visible_components[1].letter
+      line.setup(opts)
+      return vim.fn.char2nr(key)
+    end
+    line.close_with_pick()
+    assert.equals(0, calls)
+    assert.is_false(state.is_picking)
+  end)
+end)

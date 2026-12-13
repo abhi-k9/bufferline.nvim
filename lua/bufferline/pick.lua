@@ -22,22 +22,45 @@ function M.reset()
   end
 end
 
--- Prompts user to select a buffer then applies a function to the buffer
+-- With more entries than letters, reserve the alphabet around the
+-- active entry. Off-screen entries must not consume every available key.
+function M.prioritize(items, index)
+  if #items <= #letters and not vim.tbl_contains(items, function(e) return not e.letter end, { predicate = true }) then
+    return
+  end
+  M.reset()
+  local first = math.max(1, math.min(#items - #letters + 1, (index or #items) - math.floor(#letters / 2)))
+  for i, item in ipairs(items) do
+    item.letter = i >= first and i < first + #letters and M.get(item) or nil
+  end
+end
+
 ---@param func fun(id: number)
 function M.choose_then(func)
+  if state.is_picking then return end
+  local options = config.options
+  local origin = vim.api.nvim_get_current_tabpage()
   state.is_picking = true
-  ui.refresh()
-  -- NOTE: handle keyboard interrupts by catching any thrown errors
-  local ok, char = pcall(fn.getchar)
-  -- Restore normal rendering before a user-supplied action can throw or
-  -- change the active mode. Special keys from getchar() are strings.
+  local ok, target = pcall(function()
+    -- Show keys before reading input, including when a key is already queued.
+    vim.cmd.redrawtabline()
+    local shown = {}
+    for _, item in ipairs(state.visible_components) do
+      if item.letter then shown[item.letter] = item.id end
+    end
+    if not next(shown) then return end
+    local char = fn.getchar()
+    if type(char) ~= "number" or char == 27 or char == 3 then return end
+    local letter = fn.nr2char(char)
+    for _, item in ipairs(state.visible_components) do
+      if item.letter == letter and item.id == shown[letter] then return item.id end
+    end
+  end)
   state.is_picking = false
   ui.refresh()
-  if not ok or type(char) ~= "number" then return end
-  local letter = fn.nr2char(char)
-  for _, element in ipairs(state.components) do
-    if letter == element.letter then return func(element.id) end
-  end
+  if not ok or not target or config.options ~= options or origin ~= vim.api.nvim_get_current_tabpage() then return end
+  if config:is_bufferline() and not require("bufferline.buffers").accepts(target) then return end
+  return func(target)
 end
 
 ---@param element bufferline.Tab|bufferline.Buffer

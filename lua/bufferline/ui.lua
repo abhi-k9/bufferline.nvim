@@ -300,11 +300,12 @@ local function spacing(opts)
 end
 
 local function compact_element(ctx, number, diagnostic, name, width)
-  -- Reserve cells for the active filename first. Other details share what is
-  -- left, even when their display order places them before the filename.
+  -- While picking, a clipped key would make the entry unreachable. Otherwise
+  -- give the filename priority and fit details into the remaining cells.
   local element = ctx.tab
   local hl = ctx.current_highlights
-  local label = utils.truncate_name(name, width)
+  local key_width = ctx.is_picking and element.letter and strwidth(element.letter) + 1 or 0
+  local label = utils.truncate_name(name, math.max(1, width - key_width))
   if strwidth(label) > width then label = "." end
   local remaining = width - strwidth(label)
   local segments = { tab_click_handler(element.id) }
@@ -341,10 +342,14 @@ end
 ---@return bufferline.Segment[]?
 local function get_trunc_marker(trunc_icon, count_hl, icon_hl, count)
   if count > 0 then
-    return {
+    local marker = {
       { highlight = count_hl, text = padding .. count .. padding },
       { highlight = icon_hl, text = trunc_icon .. padding },
     }
+    if config.options.clickable_trunc_markers then
+      marker[#marker + 1] = M.make_clickable("handle_truncation", 0, { attr = { global = true } })
+    end
+    return marker
   end
 end
 
@@ -497,9 +502,8 @@ function M.tabline(items, tab_indicators, tab_count, active)
   -- NOTE: this estimates the size of the truncation marker as we don't know how big it will be yet
   local left_trunc_icon = options.left_trunc_marker
   local right_trunc_icon = options.right_trunc_marker
-  local max_padding = string.rep(padding, 2)
-  local left_element_size = utils.measure(max_padding, left_trunc_icon, max_padding)
-  local right_element_size = utils.measure(max_padding, right_trunc_icon, max_padding)
+  local left_element_size = strwidth(left_trunc_icon) + 3
+  local right_element_size = strwidth(right_trunc_icon) + 3
 
   local offsets = offset.get()
   local custom_area_size, left_area, right_area, left_width, right_width = custom_area.get()
