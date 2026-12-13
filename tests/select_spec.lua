@@ -94,6 +94,24 @@ describe("BufferLineSelect", function()
     assert.equals(state.components[11].id, api.nvim_get_current_buf())
   end)
 
+  it("lets the host choose a file window for selection and numeric jumps", function()
+    local api = vim.api
+    local editor = api.nvim_get_current_win()
+    local target = api.nvim_create_buf(true, false)
+    vim.cmd("topleft vnew")
+    local sidebar = api.nvim_get_current_buf()
+    vim.bo[sidebar].buflisted = false
+    line.setup({ options = { open_buffer = function(id) api.nvim_win_set_buf(editor, id) end } })
+    vim.ui.select = function(items, _, choose) choose(items[#items]) end
+    line.select()
+    assert.equals(sidebar, api.nvim_get_current_buf())
+    assert.equals(target, api.nvim_win_get_buf(editor))
+    nvim_bufferline()
+    line.go_to(1, true)
+    assert.equals(sidebar, api.nvim_get_current_buf())
+    assert.equals(state.components[1].id, api.nvim_win_get_buf(editor))
+  end)
+
   it("switches tabpages in tabs mode", function()
     line.setup({ options = { mode = "tabs" } })
     vim.cmd.edit("first.txt")

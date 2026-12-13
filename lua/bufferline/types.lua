@@ -36,6 +36,7 @@
 ---@field public buffer_close_icon? string
 ---@field public modified_icon? string
 ---@field public close_icon? string
+---@field public open_buffer? fun(bufnr: integer)
 ---@field public close_command? bufferline.Command
 ---@field public custom_filter? fun(buf: number, bufnums: number[]): boolean
 ---@field public left_mouse_command? bufferline.Command

@@ -331,6 +331,8 @@ clipped by width and buffers in collapsed groups. It uses your configured
 and directories for duplicate names. Set `clickable_trunc_markers = true` to
 open it from either edge of the strip. For visible entries use
 `:BufferLinePick` or `:BufferLinePickClose`. Press Esc to cancel.
+Hosts with sidebars can set `options.open_buffer` and `left_mouse_command`
+to the same function to choose an editor window for jumps and clicks.
 
 ---
 

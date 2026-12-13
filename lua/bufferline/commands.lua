@@ -16,17 +16,6 @@ local M = {}
 local fmt = string.format
 local api = vim.api
 
---- Open a stored buffer number or tabpage handle. Its position on screen may
---- have changed since the caller selected it.
----@param id number
-local function open_element(id)
-  if config:is_tabline() then
-    if api.nvim_tabpage_is_valid(id) then api.nvim_set_current_tabpage(id) end
-  elseif api.nvim_buf_is_valid(id) and vim.bo[id].buflisted then
-    api.nvim_set_current_buf(id)
-  end
-end
-
 ---Get the current element i.e. tab or buffer
 ---@return number
 local function get_current_element()
@@ -77,6 +66,19 @@ local function handle_user_command(command, id, closing)
   vim.schedule(function()
     if invoke() then ui.refresh() end
   end)
+end
+
+--- Open a stored buffer number or tabpage handle. Its position on screen may
+--- have changed since the caller selected it.
+---@param id number
+local function open_element(id)
+  if config:is_tabline() then
+    if api.nvim_tabpage_is_valid(id) then api.nvim_set_current_tabpage(id) end
+  elseif api.nvim_buf_is_valid(id) and vim.bo[id].buflisted then
+    local open = config.options.open_buffer
+    if open then return handle_user_command(open, id) end
+    api.nvim_set_current_buf(id)
+  end
 end
 
 ---@param position number

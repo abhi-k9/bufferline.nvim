@@ -639,6 +639,12 @@ a hidden-entry count or its arrow. Letter picking targets the visible
 entries. When the alphabet is short, keys go to entries near the active
 one. Use <Esc> or CTRL-C to cancel.
 
+In buffer mode, set `options.open_buffer` to a function accepting a
+buffer number to choose a destination window. Both pickers, numeric
+jumps and cycling the visible line call it. By default Bufferline opens
+the buffer in the current window. For consistent mouse navigation, set
+`left_mouse_command` to the same function.
+
 Set `pick.alphabet` to a string of distinct single characters to choose
 the available keys. Characters are matched literally, including punctuation
 and multibyte characters. These keys affect |:BufferLinePick| and
