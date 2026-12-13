@@ -16,6 +16,10 @@ function M.setup()
   -- Plenary uses this init in its child processes too. Limit plugin discovery
   -- to this checkout, Neovim's runtime and the bootstrapped test packages.
   vim.cmd([[set runtimepath=$VIMRUNTIME]])
+  -- Release archives keep the bundled vimdoc parser outside $VIMRUNTIME.
+  -- The help example sets filetype=help, which loads that parser on 0.13.
+  local lib = vim.fs.normalize(vim.env.VIMRUNTIME .. "/../../../lib/nvim")
+  if vim.uv.fs_stat(lib) then vim.opt.runtimepath:append(lib) end
   vim.opt.runtimepath:append(M.root())
   vim.opt.packpath = { M.root(".tests/site"), vim.env.VIMRUNTIME }
   M.load("nvim-lua/plenary.nvim")
