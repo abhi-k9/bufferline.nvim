@@ -143,7 +143,7 @@ local function setup_autocommands(conf)
     pattern = "*",
     group = BUFFERLINE_GROUP,
     callback = function()
-      highlights.reset_icon_hl_cache()
+      highlights.reset_caches()
       highlights.set_all(config.update_highlights())
     end,
   })
@@ -252,7 +252,7 @@ function M.setup(conf)
   local preferences = config.apply()
   require("bufferline.diagnostics").setup(preferences.options.diagnostics)
   -- on loading (and reloading) the plugin's config reset all the highlights
-  highlights.reset_icon_hl_cache()
+  highlights.reset_caches()
   highlights.set_all(preferences)
   hover.setup(preferences)
   setup_commands()

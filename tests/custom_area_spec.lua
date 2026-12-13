@@ -61,6 +61,40 @@ describe("Custom areas -", function()
     assert.is_equal("%#BufferLineRightCustomAreaText1#test1", right)
   end)
 
+  it("updates changed styles but does not recreate them for changing text", function()
+    local api = vim.api
+    local name = "BufferLineLeftCustomAreaText1"
+    api.nvim_set_hl(0, name, {})
+    local label = { text = "one", fg = "#ff0000" }
+    local opts = { options = { custom_areas = { left = function() return { label } end } } }
+    bufferline.setup(opts)
+    local set, writes = api.nvim_set_hl, 0
+    api.nvim_set_hl = function(ns, group, attrs)
+      if group == name then writes = writes + 1 end
+      return set(ns, group, attrs)
+    end
+    local ok, err = pcall(function()
+      areas.get()
+      label.text = "two"
+      areas.get()
+      assert.equals(1, writes)
+      label.fg = "#00ff00"
+      areas.get()
+      assert.equals(0x00ff00, api.nvim_get_hl(0, { name = name }).fg)
+      bufferline.setup(opts)
+      label.fg = "#0000ff"
+      areas.get()
+      assert.equals(0x0000ff, api.nvim_get_hl(0, { name = name }).fg)
+      set(0, name, { fg = "#123456" })
+      vim.api.nvim_exec_autocmds("ColorScheme", {})
+      areas.get()
+      assert.equals(0x123456, api.nvim_get_hl(0, { name = name }).fg)
+    end)
+    api.nvim_set_hl = set
+    set(0, name, {})
+    assert.is_true(ok, tostring(err))
+  end)
+
   it("should handle user errors gracefully", function()
     bufferline.setup({
       options = {

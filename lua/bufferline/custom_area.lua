@@ -17,8 +17,9 @@ local function create_hl(index, side, section, bg)
   if section.link then return highlights.hl(section.link) end
   local name = fmt("BufferLine%sCustomAreaText%d", side:gsub("^%l", string.upper), index)
   -- Callbacks may reuse this table across colorscheme changes.
-  local attrs = vim.tbl_extend("force", section, { bg = section.bg or bg, default = true })
-  highlights.set(name, attrs)
+  local attrs = vim.tbl_extend("force", section, { bg = section.bg or bg })
+  attrs.text = nil
+  highlights.set_area(name, attrs)
   return highlights.hl(name)
 end
 

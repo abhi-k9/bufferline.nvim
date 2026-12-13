@@ -213,6 +213,7 @@
 ---@field auto_close? boolean Collapse when switching groups
 
 ---@class bufferline.Frame
+---@field width fun(text: string): integer
 ---@field current integer
 ---@field visible table<integer,boolean>
 ---@field options bufferline.Options
@@ -220,6 +221,7 @@
 ---@field cache table<string|false, table<integer, table<string, string>>>
 
 ---@class bufferline.RenderContext
+---@field width fun(text: string): integer
 ---@field options bufferline.Options
 ---@field highlights bufferline.Highlights
 ---@field visibility bufferline.Visibility

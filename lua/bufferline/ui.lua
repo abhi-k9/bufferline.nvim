@@ -51,6 +51,11 @@ local components = {
 
 ---@param item bufferline.Component?
 local function set_hover_state(item)
+  if item == vim.NIL then
+    if not state.hovered then return end
+  elseif state.hovered and state.hovered.id == item.id then
+    return
+  end
   state.set({ hovered = item })
   M.refresh()
 end
@@ -77,12 +82,11 @@ end
 
 function M.on_hover_out() set_hover_state(vim.NIL) end
 
----@param parts bufferline.Segment[]
----@return bufferline.Segment[]
-local function filter_invalid(parts)
+---Collect optional segments in display order, including after nil entries.
+local function assemble(...)
   local result = {}
-  for _, p in pairs(parts) do
-    if p ~= nil then result[#result + 1] = p end
+  for i = 1, select("#", ...) do
+    result[#result + 1] = select(i, ...)
   end
   return result
 end
@@ -112,25 +116,6 @@ function M.make_clickable(func_name, id, component)
   return component
 end
 
----@class PadSide
----@field size integer
----@field hl string
-
----@class PadOpts
----@field left PadSide?
----@field right PadSide?
-
----Add padding to either side of a component
----@param opts PadOpts
----@return bufferline.Segment, bufferline.Segment
-local function pad(opts)
-  opts.left, opts.right = opts.left or {}, opts.right or {}
-  local left, left_hl = opts.left.size or 0, opts.left.hl or ""
-  local right, right_hl = opts.right.size or 0, opts.right.hl or left_hl
-  local left_p, right_p = string.rep(padding, left), string.rep(padding, right)
-  return { text = left_p, highlight = left_hl }, { text = right_p, highlight = right_hl }
-end
-
 ---@param options bufferline.Options
 ---@param hls bufferline.Highlights
 ---@param tab_count integer
@@ -151,26 +136,13 @@ end
 
 ---@param ctx bufferline.RenderContext
 ---@param length number
----@return bufferline.Segment?, bufferline.Segment?
-local function add_space(ctx, length)
+---@return integer,integer
+local function padding_sizes(ctx, length)
   local options = ctx.options
-  local curr_hl = ctx.current_highlights
-  local left_size, right_size = 0, 0
-  local icon = options.buffer_close_icon
-  -- pad each tab smaller than the max tab size to make it consistent
-  local difference = options.tab_size - length
-  if difference > 0 then
-    local size = math.floor(difference / 2)
-    left_size, right_size = size + left_size, size + right_size
-  end
-  if not options.show_buffer_close_icons then
-    right_size = right_size > 0 and right_size - strwidth(icon) or right_size
-    left_size = left_size + strwidth(icon)
-  end
-  return pad({
-    left = { size = left_size, hl = curr_hl.buffer },
-    right = { size = right_size },
-  })
+  local size = math.max(0, math.floor((options.tab_size - length) / 2))
+  if options.show_buffer_close_icons then return size, size end
+  local icon = ctx.width(options.buffer_close_icon)
+  return size + icon, math.max(0, size - icon)
 end
 
 --- @param buffer bufferline.TabElement
@@ -210,9 +182,8 @@ local function get_separator(focused, style)
   return focused and chars[1] or chars[2]
 end
 
---- @param buf_id number
 --- @return bufferline.Segment?
-local function get_close_icon(buf_id, context)
+local function get_close_icon(context)
   local options = context.options
   if not options.show_buffer_close_icons then return end
   if
@@ -224,10 +195,7 @@ local function get_close_icon(buf_id, context)
   end
   local buffer_close_icon = options.buffer_close_icon
   local close_button_hl = context.current_highlights.close_button
-  return M.make_clickable("handle_close", buf_id, {
-    text = buffer_close_icon,
-    highlight = close_button_hl,
-  })
+  return { text = buffer_close_icon, highlight = close_button_hl }
 end
 
 --- @param context bufferline.RenderContext
@@ -257,34 +225,22 @@ local function add_indicator(context)
   return { text = symbol, highlight = highlight }
 end
 
---- @param context bufferline.RenderContext
---- @return bufferline.Segment?
-local function add_icon(context)
-  local element = context.tab
-  local options = context.options
-  if context.is_picking and element.letter then
-    return pick.component(context)
-  elseif options.show_buffer_icons and element.icon then
-    return get_icon(element, context.highlights, context.visibility)
-  end
-end
-
 --- The suffix can be either the modified icon, space to replace the icon if
 --- a user has turned them off or the close icon if the element is not currently modified
 --- @param context bufferline.RenderContext
---- @return bufferline.Segment?
+--- @return bufferline.Segment, boolean?
 local function add_suffix(context)
   local element = context.tab
   local hl = context.current_highlights
   if not element.modified then
-    local close = get_close_icon(element.id, context)
-    if close then return close end
+    local close = get_close_icon(context)
+    if close then return close, true end
   end
   -- Reserve the modified glyph's cells when a hidden close button leaves
   -- the suffix empty, so an edit doesn't shift the other labels.
   local symbol = context.options.modified_icon
   return {
-    text = element.modified and symbol or string.rep(padding, strwidth(symbol)),
+    text = element.modified and symbol or string.rep(padding, context.width(symbol)),
     highlight = element.modified and hl.modified or nil,
   }
 end
@@ -313,20 +269,10 @@ end
 ---@return number
 local function get_max_length(context)
   local options = context.options or config.options
-  local modified = options.modified_icon
-  local element = context.tab
-  local icon_size = strwidth(element.icon)
-  local padding_size = strwidth(padding) * 2
-  local max_length = options.max_name_length
-
-  local autosize = not options.truncate_names and not options.enforce_regular_tabs
-  local name_size = strwidth(context.tab.name)
-  if autosize and name_size >= max_length then return name_size end
-
-  if not options.enforce_regular_tabs then return max_length end
-  -- estimate the maximum allowed size of a filename given that it will be
-  -- padded and prefixed with a file icon
-  return options.tab_size - strwidth(modified) - icon_size - padding_size
+  if options.enforce_regular_tabs then
+    return options.tab_size - strwidth(options.modified_icon) - strwidth(context.tab.icon) - 2
+  end
+  return options.truncate_names and options.max_name_length or math.huge
 end
 
 ---@param ctx bufferline.RenderContext
@@ -334,34 +280,6 @@ end
 local function get_name(ctx)
   local name = utils.truncate_name(ctx.tab.name, get_max_length(ctx))
   return { text = name, highlight = ctx.current_highlights.buffer, attr = { escape = true } }
-end
-
----Create the render function that components need to position their
----separators once rendering calculations are complete
----@param left_separator bufferline.Segment?
----@param right_separator bufferline.Segment?
----@param component bufferline.Segment[]
----@return BufferComponent
-local function create_renderer(left_separator, right_separator, component)
-  -- Width clipping determines which neighbor supplies the adjoining separator.
-  --- @param next_item bufferline.Component?
-  --- @return bufferline.Segment[]
-  return function(next_item)
-    -- if using the non-slanted tab style then we must check if the component is at the end of
-    -- of a section e.g. the end of a group and if so it should not be wrapped with separators
-    -- as it can use those of the next item
-    if not left_separator and next_item and next_item:is_end() then return component end
-
-    if left_separator then
-      table.insert(component, 1, left_separator)
-      table.insert(component, right_separator)
-      return component
-    end
-
-    if next_item then table.insert(component, right_separator) end
-
-    return component
-  end
 end
 
 ---@param id number
@@ -448,6 +366,17 @@ end
 ---@return bufferline.Frame
 function M.new_frame()
   local tabs = config:is_tabline()
+  -- Repeated glyphs (including wide separators) share a measurement for
+  -- this redraw only. ambiwidth and setcellwidths() can change between frames.
+  local widths = { [""] = 0, [" "] = 1 }
+  local function width(text)
+    if text == nil then return 0 end
+    if type(text) == "table" then text = table.concat(text) end
+    if widths[text] then return widths[text] end
+    local cells = strwidth(text)
+    widths[text] = cells
+    return cells
+  end
   local visible = {}
   if not tabs then
     for _, win in ipairs(api.nvim_tabpage_list_wins(0)) do
@@ -457,6 +386,7 @@ function M.new_frame()
   return {
     current = tabs and api.nvim_get_current_tabpage() or api.nvim_get_current_buf(),
     visible = visible,
+    width = width,
     options = config.options,
     highlights = config.highlights,
     cache = {},
@@ -473,7 +403,9 @@ function M.element(current_state, element, frame)
   -- in this frame, and never keep it on the long-lived buffer model.
   local vis = element:visibility(frame)
   local curr_hl = highlights.for_element(element, vis, frame)
+  local width = frame.width
   local ctx = {
+    width = width,
     tab = element,
     visibility = vis,
     options = frame.options,
@@ -485,41 +417,55 @@ function M.element(current_state, element, frame)
   local duplicate_prefix = duplicates.component(ctx)
   local group_item = element.group and groups.component(ctx) or nil
   local diagnostic = diagnostics.component(ctx)
-  local icon = add_icon(ctx)
+  local key = ctx.is_picking and element.letter and pick.component(ctx) or nil
+  local icon_text = key and key.text or (ctx.options.show_buffer_icons and element.icon or "")
   local number_item = numbers.component(ctx)
-  local suffix = add_suffix(ctx)
+  local suffix, clickable = add_suffix(ctx)
   local indicator = add_indicator(ctx)
   local left, right = add_separators(ctx)
-
   local name = get_name(ctx)
-  -- Guess how much space there will for padding based on the buffer's name
-  local name_size = get_component_size({ duplicate_prefix, name, spacing(), icon, suffix })
-  local left_space, right_space = add_space(ctx, name_size)
 
-  local component = filter_invalid({
-    tab_click_handler(element.id),
-    indicator,
-    left_space,
-    set_id(number_item, components.id.number),
-    spacing({ when = number_item }),
-    set_id(icon, components.id.icon),
-    spacing({ when = icon }),
-    set_id(group_item, components.id.groups),
-    spacing({ when = group_item }),
-    set_id(duplicate_prefix, components.id.duplicates),
-    set_id(name, components.id.name),
-    spacing({ when = name, highlight = curr_hl.buffer }),
-    set_id(diagnostic, components.id.diagnostics),
-    spacing({ when = diagnostic and #diagnostic.text > 0 }),
-    right_space,
-    suffix,
-    spacing({ when = suffix }),
-  })
+  -- Measure the same pieces that will be emitted, without allocating the
+  -- spacing, click wrappers or icon highlights of clipped entries. Each
+  -- user formatter still runs exactly once, before clipping.
+  local name_size = width(name.text) + width(icon_text) + width(suffix.text) + 1
+  if duplicate_prefix then name_size = name_size + width(duplicate_prefix.text) end
+  local left_pad, right_pad = padding_sizes(ctx, name_size)
+  local length = name_size + left_pad + right_pad + width(indicator.text) + width(right.text) + 1
+  if left then length = length + width(left.text) end
+  if icon_text ~= "" then length = length + 1 end
+  if number_item then length = length + width(tostring(number_item.text)) + 1 end
+  if group_item then length = length + width(group_item.text) + 1 end
+  if has_text(diagnostic) then length = length + width(diagnostic.text) + 1 end
+  element.length = length
 
-  element.component = create_renderer(left, right, component)
-  -- NOTE: we must count the size of the separators here although we do not
-  -- add them yet, since by the time they are added the component will already have rendered
-  element.length = get_component_size(component) + get_component_size({ left, right })
+  element.component = function(next_item)
+    local icon = key
+    if not icon and ctx.options.show_buffer_icons then icon = get_icon(element, ctx.highlights, vis) end
+    if clickable then M.make_clickable("handle_close", element.id, suffix) end
+    local trailing = left or (next_item and not next_item:is_end())
+    return assemble(
+      left,
+      tab_click_handler(element.id),
+      indicator,
+      { text = padding:rep(left_pad), highlight = curr_hl.buffer },
+      set_id(number_item, components.id.number),
+      spacing({ when = number_item }),
+      set_id(icon, components.id.icon),
+      spacing({ when = icon }),
+      set_id(group_item, components.id.groups),
+      spacing({ when = group_item }),
+      set_id(duplicate_prefix, components.id.duplicates),
+      set_id(name, components.id.name),
+      spacing({ when = true, highlight = curr_hl.buffer }),
+      set_id(diagnostic, components.id.diagnostics),
+      spacing({ when = has_text(diagnostic) }),
+      { text = padding:rep(right_pad), highlight = curr_hl.buffer },
+      suffix,
+      spacing(),
+      trailing and right or nil
+    )
+  end
   if frame.options.compact and vis == visibility.SELECTED then
     element.render_compact = function(name, width) return compact_element(ctx, number_item, diagnostic, name, width) end
   end

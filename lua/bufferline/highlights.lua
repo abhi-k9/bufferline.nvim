@@ -85,9 +85,30 @@ function M.set_all(conf)
   end
 end
 
-local icon_hl_cache = {}
+local icon_hl_cache, area_hl_cache = {}, {}
 
-function M.reset_icon_hl_cache() icon_hl_cache = {} end
+function M.reset_caches()
+  icon_hl_cache = {}
+  -- Retain the last definition to distinguish it from a theme override.
+  for _, entry in pairs(area_hl_cache) do
+    entry.attrs = nil
+  end
+end
+
+-- Dynamic text is not a style change. Only replace an existing definition
+-- when it still belongs to this custom area, preserving theme overrides.
+function M.set_area(name, attrs)
+  local previous = area_hl_cache[name]
+  if previous and vim.deep_equal(previous.attrs, attrs) then return end
+  local current = api.nvim_get_hl(0, { name = name, link = true, create = false })
+  local owned = vim.tbl_isempty(current) or (previous and previous.owned and vim.deep_equal(previous.hl, current))
+  if owned and not M.set(name, vim.tbl_extend("force", attrs, { default = false })) then return end
+  area_hl_cache[name] = {
+    attrs = vim.deepcopy(attrs),
+    owned = owned,
+    hl = owned and api.nvim_get_hl(0, { name = name, link = true }) or nil,
+  }
+end
 
 --- Generate and set a highlight for an element's icon
 --- this value is cached until the colorscheme changes to prevent

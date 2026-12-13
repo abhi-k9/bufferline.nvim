@@ -69,6 +69,38 @@ describe("listed buffers during redraw", function()
     assert.equals(1, #line.get_elements().elements)
   end)
 
+  it("assembles only visible entries without repeating width-dependent callbacks", function()
+    for _ = 1, 100 do
+      api.nvim_create_buf(true, false)
+    end
+    local ui, state = require("bufferline.ui"), require("bufferline.state")
+    local formatted, clicks, wrap = 0, 0, ui.make_clickable
+    line.setup({
+      options = {
+        show_buffer_icons = false,
+        separator_style = "slant",
+        numbers = function(n)
+          formatted = formatted + 1
+          return tostring(n.jump_position)
+        end,
+        modified_icon = "表",
+        buffer_close_icon = "界",
+      },
+    })
+    ui.make_clickable = function(...)
+      clicks = clicks + 1
+      return wrap(...)
+    end
+    local ok, raw, segments = pcall(nvim_bufferline)
+    ui.make_clickable = wrap
+    assert.is_true(ok, tostring(raw))
+    assert.equals(#state.components, formatted)
+    assert.equals(#state.visible_components * 2, clicks)
+    for i, item in ipairs(state.visible_components) do
+      assert.equals(ui.get_component_size(segments[i]), item.length)
+    end
+  end)
+
   it("skips unused tab metadata but keeps the tab close button", function()
     line.setup({})
     vim.fn.gettabinfo = function() error("queried metadata for invisible tab indicators") end
