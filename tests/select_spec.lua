@@ -65,6 +65,35 @@ describe("BufferLineSelect", function()
     assert.equals(current, api.nvim_get_current_buf())
   end)
 
+  it("offers hidden entries on a marker click without rerunning number formatters", function()
+    local calls = 0
+    vim.o.columns = 48
+    line.setup({
+      options = {
+        clickable_trunc_markers = true,
+        numbers = function(item)
+          calls = calls + 1
+          return tostring(item.jump_position)
+        end,
+      },
+    })
+    for _ = 1, 10 do
+      api.nvim_create_buf(true, false)
+    end
+    assert.is_truthy(nvim_bufferline():find("handle_truncation", 1, true))
+    local shown
+    vim.ui.select = function(items, _, choose)
+      shown = #items
+      choose(items[#items])
+    end
+    local before = calls
+    ___bufferline_private.handle_truncation(0, 1, "l")
+    assert.is_true(vim.wait(500, function() return shown ~= nil end))
+    assert.equals(11, shown)
+    assert.equals(before, calls)
+    assert.equals(state.components[11].id, api.nvim_get_current_buf())
+  end)
+
   it("switches tabpages in tabs mode", function()
     line.setup({ options = { mode = "tabs" } })
     vim.cmd.edit("first.txt")

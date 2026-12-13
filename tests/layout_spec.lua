@@ -32,6 +32,14 @@ describe("width clipping", function()
     assert.equals(401, #entries)
   end)
 
+  it("counts clipped jump targets without counting group labels", function()
+    local label, active = item("group", 8), item("current", 8)
+    label.focusable = false
+    local _, marker, visible = clip({ label, item("first", 8), active }, active, 12)
+    assert.same({ active }, visible)
+    assert.equals(1, marker.left_count)
+  end)
+
   it("drops markers before dropping an active entry that just fits", function()
     local active = item("current", 8)
     local entries = { item("first", 4), active, item("last", 3) }
