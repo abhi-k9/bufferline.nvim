@@ -136,4 +136,57 @@ describe("diagnostic redraw lifecycle", function()
     line.go_to(30, true)
     assert.equals(state.components[30].id, api.nvim_get_current_buf())
   end)
+
+  it("preserves jump positions and click IDs while scrolling past diagnostic badges", function()
+    local ids, calls, clicks = { api.nvim_get_current_buf() }, {}, {}
+    local original_width = vim.o.columns
+    vim.o.columns = 120
+    for i = 1, 24 do
+      local id = ids[i] or api.nvim_create_buf(true, false)
+      ids[i] = id
+      api.nvim_buf_set_name(id, ("scope/%d/file-%d.lua"):format(i, i))
+      publish(ns, id, i, 1)
+    end
+    local function click(id) table.insert(clicks, id) end
+    line.setup({
+      options = {
+        show_buffer_icons = false,
+        diagnostics = "nvim_lsp",
+        diagnostics_cache = true,
+        left_mouse_command = click,
+        close_command = click,
+        custom_areas = { left = function() return { { text = "界" } } end },
+        diagnostics_indicator = function(count, _, _, ctx)
+          local id = ctx.buffer.id
+          calls[id] = (calls[id] or 0) + 1
+          return "E" .. count
+        end,
+      },
+    })
+    line.toggle_pin(ids[24])
+    for _, focus in ipairs({ 1, 12, 24, 23 }) do
+      api.nvim_set_current_buf(ids[focus])
+      calls = {}
+      local raw = nvim_bufferline()
+      assert.equals(ids[24], state.components[1].id)
+      assert.is_true(state.left_offset_size >= 2)
+      for _, id in ipairs(ids) do
+        assert.equals(1, calls[id])
+      end
+      local targets = {}
+      clicks = {}
+      for id, action in raw:gmatch("%%(%d+)@v:lua.___bufferline_private%.(handle_%a+)@") do
+        ___bufferline_private[action](tonumber(id), 1, "l")
+      end
+      for _, item in ipairs(state.visible_components) do
+        assert.equals(item, state.components[item.jump_position])
+        assert.is_truthy(raw:find("BufferLineError", 1, true))
+        targets[#targets + 1] = item.id
+        targets[#targets + 1] = item.id
+      end
+      assert.is_true(#targets > 0)
+      assert.same(targets, clicks)
+    end
+    vim.o.columns = original_width
+  end)
 end)
