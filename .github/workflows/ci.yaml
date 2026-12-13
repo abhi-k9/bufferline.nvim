@@ -26,6 +26,7 @@ jobs:
           args: --check --config-path=stylua.toml lua/ tests/
 
   tests:
+    name: tests (${{ matrix.os }}, ${{ matrix.neovim }})
     runs-on: ${{ matrix.os }}
     timeout-minutes: 8
     strategy:
