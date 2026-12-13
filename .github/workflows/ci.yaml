@@ -43,16 +43,27 @@ jobs:
             neovim: v0.13.0
           - os: windows-2025
             neovim: v0.13.0
+            zip_sha256: 9d740f043722c2c400d36d8ca3fd2e56b8b4438c2dc52e4070111a91194537b8
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           persist-credentials: false
-      # The setup action calls unzip directly, outside the Git Bash shell.
-      - name: Expose Git for Windows utilities to the setup action
+      # The setup action requires unzip, which windows-2025 lacks. Verify
+      # the official archive before expanding it with native PowerShell.
+      - name: Install the Neovim Windows release
         if: runner.os == 'Windows'
-        shell: bash
-        run: echo "$(cygpath -w /usr/bin)" >> "$GITHUB_PATH"
+        shell: pwsh
+        working-directory: ${{ runner.temp }}
+        run: |
+          $url = "https://github.com/neovim/neovim/releases/download/${{ matrix.neovim }}/nvim-win64.zip"
+          Invoke-WebRequest -Uri $url -OutFile nvim-win64.zip
+          if ((Get-FileHash nvim-win64.zip -Algorithm SHA256).Hash -ne "${{ matrix.zip_sha256 }}") {
+            throw "Neovim release checksum mismatch"
+          }
+          Expand-Archive -Path nvim-win64.zip -DestinationPath .
+          (Resolve-Path nvim-win64/bin).Path >> $env:GITHUB_PATH
       - uses: rhysd/action-setup-vim@febef33995d6649302e9d88dda81e071b68f16a7 # v1
+        if: runner.os != 'Windows'
         with:
           neovim: true
           version: ${{ matrix.neovim }}
