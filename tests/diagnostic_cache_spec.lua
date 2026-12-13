@@ -216,6 +216,37 @@ describe("cached Bufferline diagnostic counts", function()
     assert.same({ false }, reads)
   end)
 
+  it("checks each native source once even without caching", function()
+    for _, buf in ipairs(buffers) do
+      publish(namespaces[1], buf, { 1, 2, 2, 4 })
+      publish(namespaces[2], buf, { 3, 3 })
+    end
+    local enabled, calls = vim.diagnostic.is_enabled, 0
+    vim.diagnostic.is_enabled = function(...)
+      calls = calls + 1
+      return enabled(...)
+    end
+    local ok, live = pcall(diagnostics.get, { diagnostics = "nvim_lsp" })
+    vim.diagnostic.is_enabled = enabled
+    assert.is_true(ok, tostring(live))
+    assert.equals(4, calls)
+    assert.same(live, diagnostics.get(options))
+  end)
+
+  it("retains untouched summaries and leaves earlier snapshots intact after a reset", function()
+    for _, buf in ipairs(buffers) do
+      publish(namespaces[1], buf, { 1, 2 })
+    end
+    local original = diagnostics.get(options)
+    publish(namespaces[1], buffers[1], { 3 })
+    local updated = diagnostics.get(options)
+    assert.equals(original[buffers[2]], updated[buffers[2]])
+    vim.diagnostic.reset(nil, buffers[1])
+    assert.equals(0, diagnostics.get(options)[buffers[1]].count)
+    assert.equals(1, updated[buffers[1]].count)
+    assert.equals(2, original[buffers[1]].count)
+  end)
+
   it("preserves the CoC diagnostic provider", function()
     local action, initialized = vim.fn.CocActionAsync, vim.g.coc_service_initialized
     api.nvim_buf_set_name(buffers[1], vim.fn.tempname())

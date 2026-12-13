@@ -23,6 +23,53 @@ local function count_by_namespace(diagnostics)
   return buffers
 end
 
+-- Neovim does not emit DiagnosticChanged for enable/disable. Check once
+-- per namespace and rebuild only the summaries whose inputs changed.
+local function combine(groups)
+  local summary = { count = 0, errors = {} }
+  local severity = 5
+  for _, item in pairs(groups) do
+    if item.enabled then
+      summary.count = summary.count + item.count
+      severity = math.min(severity, item.severity)
+      for level, count in pairs(item.errors) do
+        summary.errors[level] = (summary.errors[level] or 0) + count
+      end
+    end
+  end
+  if summary.count == 0 then return end
+  summary.level = levels[severity]
+  return summary
+end
+
+local function update(counts, previous, removed)
+  local result
+  if removed and next(removed) then
+    result = vim.tbl_extend("force", {}, previous)
+    for id in pairs(removed) do
+      result[id], removed[id] = nil, nil
+    end
+  end
+  for bufnr, groups in pairs(counts) do
+    local changed = false
+    for namespace, summary in pairs(groups) do
+      local enabled = vim.diagnostic.is_enabled({ bufnr = bufnr, ns_id = namespace })
+      if summary.enabled ~= enabled then changed = true end
+      summary.enabled = enabled
+    end
+    if changed then
+      -- Keep the previous insert-mode snapshot intact.
+      result = result or vim.tbl_extend("force", {}, previous)
+      result[bufnr] = combine(groups)
+    end
+  end
+  return result and setmetatable(result, missing) or previous
+end
+
+-- The uncached provider uses the same exact counts without attaching any
+-- listeners or retaining the namespace index between reads.
+function M.scan() return update(count_by_namespace(vim.diagnostic.get()), setmetatable({}, missing)) end
+
 function M.reset()
   if attachment then vim.api.nvim_del_augroup_by_id(attachment.group) end
   attachment = nil
@@ -31,8 +78,9 @@ end
 local function attach()
   -- The first read seeds every buffer. Events mark individual buffers dirty,
   -- and the next read refreshes them and rebuilds the combined result as needed.
-  local counts, result
-  local dirty = {}
+  local counts
+  local result = setmetatable({}, missing)
+  local dirty, removed = {}, {}
   local group = vim.api.nvim_create_augroup("BufferlineDiagnosticCache", { clear = true })
   vim.api.nvim_create_autocmd("DiagnosticChanged", {
     group = group,
@@ -44,7 +92,8 @@ local function attach()
     group = group,
     callback = function(args)
       if counts then counts[args.buf] = nil end
-      dirty[args.buf], result = nil, nil
+      dirty[args.buf] = nil
+      removed[args.buf] = true
     end,
   })
 
@@ -52,38 +101,10 @@ local function attach()
     if not counts then counts = count_by_namespace(vim.diagnostic.get()) end
     for bufnr in pairs(dirty) do
       counts[bufnr] = vim.api.nvim_buf_is_valid(bufnr) and count_by_namespace(vim.diagnostic.get(bufnr))[bufnr] or nil
-      result = nil
+      if not counts[bufnr] then removed[bufnr] = true end
+      dirty[bufnr] = nil
     end
-    dirty = {}
-    -- Enable/disable does not emit DiagnosticChanged. Check once per group,
-    -- rather than once per diagnostic, so every supported filter stays live.
-    for bufnr, groups in pairs(counts) do
-      for namespace, summary in pairs(groups) do
-        local enabled = vim.diagnostic.is_enabled({ bufnr = bufnr, ns_id = namespace })
-        if summary.enabled ~= enabled then result = nil end
-        summary.enabled = enabled
-      end
-    end
-    if not result then
-      result = setmetatable({}, missing)
-      for bufnr, groups in pairs(counts) do
-        local summary = { count = 0, errors = {} }
-        local severity = 5
-        for _, item in pairs(groups) do
-          if item.enabled then
-            summary.count = summary.count + item.count
-            severity = math.min(severity, item.severity)
-            for level, count in pairs(item.errors) do
-              summary.errors[level] = (summary.errors[level] or 0) + count
-            end
-          end
-        end
-        if summary.count > 0 then
-          summary.level = levels[severity]
-          result[bufnr] = summary
-        end
-      end
-    end
+    result = update(counts, result, removed)
     return result
   end
 

@@ -77,22 +77,6 @@ local function is_insert() -- insert or replace
   return mode == "i" or mode == "ic" or mode == "ix" or mode == "R" or mode == "Rc" or mode == "Rx"
 end
 
-local get_diagnostics = {
-  nvim_lsp = function()
-    local results = {}
-    local diagnostics = vim.diagnostic.get()
-    for _, d in pairs(diagnostics) do
-      if vim.diagnostic.is_enabled({ ns_id = d.namespace, bufnr = d.bufnr }) then
-        if not results[d.bufnr] then results[d.bufnr] = {} end
-        table.insert(results[d.bufnr], d)
-      end
-    end
-    return results
-  end,
-
-  coc = function() return coc_diagnostics end,
-}
-
 -- Only the latest request in the current setup may publish a reply. An older
 -- reply can arrive after a newer one has already cleared the errors.
 function M.refresh_coc_diagnostics()
@@ -139,19 +123,20 @@ end
 ---@param opts table
 function M.get(opts)
   if is_disabled(opts.diagnostics) then return setmetatable({}, mt) end
-  local update_nvim = opts.diagnostics == "nvim_lsp" and vim.diagnostic.config().update_in_insert
-  local update_coc = opts.diagnostics == "coc" and opts.diagnostics_update_in_insert
-  if is_insert() and not update_nvim and not update_coc then
-    return setmetatable(last_diagnostics_result[opts.diagnostics] or {}, mt)
+  local native = opts.diagnostics == "nvim_lsp"
+  if is_insert() then
+    local update = (native and vim.diagnostic.config().update_in_insert)
+      or (not native and opts.diagnostics_update_in_insert)
+    if not update then return last_diagnostics_result[opts.diagnostics] or setmetatable({}, mt) end
   end
-  if opts.diagnostics == "nvim_lsp" and opts.diagnostics_cache then
-    local result = require("bufferline.diagnostic_cache").get()
+  if native then
+    local cache = require("bufferline.diagnostic_cache")
+    local result = opts.diagnostics_cache and cache.get() or cache.scan()
     last_diagnostics_result.nvim_lsp = result
     return result
   end
-  local diagnostics = get_diagnostics[opts.diagnostics]()
   local result = {}
-  for buf_num, items in pairs(diagnostics) do
+  for buf_num, items in pairs(coc_diagnostics) do
     local d = get_err_dict(items)
     result[buf_num] = {
       count = #items,
