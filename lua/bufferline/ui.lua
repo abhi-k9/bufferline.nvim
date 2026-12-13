@@ -137,13 +137,14 @@ end
 ---@return bufferline.Segment[]
 local function get_tab_close_button(options, hls, tab_count)
   if options.show_close_icon and tab_count > 1 then
-    return {
-      {
-        text = padding .. options.close_icon .. padding,
-        highlight = hls.tab_close.hl_group,
-        attr = { prefix = "%999X" },
-      },
-    }
+    local button = { text = padding .. options.close_icon .. padding, highlight = hls.tab_close.hl_group }
+    if options.mode == "tabs" then
+      M.make_clickable("handle_close", api.nvim_get_current_tabpage(), button)
+    else
+      -- In buffer mode this is a native tabpage control, not a buffer action.
+      button.attr = { prefix = "%999X" }
+    end
+    return { button }
   end
   return {}
 end

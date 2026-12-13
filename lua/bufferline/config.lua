@@ -637,9 +637,8 @@ local function get_defaults()
     buffer_close_icon = "",
     modified_icon = "●",
     close_icon = "",
-    close_command = "bdelete! %d",
+    close_command = "bdelete %d",
     left_mouse_command = "buffer %d",
-    right_mouse_command = "bdelete! %d",
     middle_mouse_command = nil,
     -- U+2590 ▐ Right half block, this character is right aligned so the
     -- background highlight doesn't appear in the middle
@@ -725,8 +724,13 @@ function Config:resolve(defaults)
     opts.sort_by = "tabs"
     if opts.show_tab_indicators then opts.show_tab_indicators = false end
     opts.close_command = utils.close_tab
-    opts.right_mouse_command = utils.close_tab
     opts.left_mouse_command = api.nvim_set_current_tabpage
+  end
+  -- An explicit right-click mapping (including false) always wins.
+  if self.options and self.options.close_command ~= nil then
+    defaults.options.right_mouse_command = self.options.close_command
+  else
+    defaults.options.right_mouse_command = defaults.options.close_command
   end
   return hl
 end

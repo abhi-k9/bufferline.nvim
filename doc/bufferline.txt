@@ -95,9 +95,9 @@ you want to change. For tabpage defaults see |bufferline-tabpages|. >lua
             persist_buffer_sort = true,
             always_show_bufferline = true,
             auto_toggle_bufferline = true,
-            close_command = "bdelete! %d",
+            close_command = "bdelete %d",
             left_mouse_command = "buffer %d",
-            right_mouse_command = "bdelete! %d",
+            right_mouse_command = "bdelete %d",
             themable = true,
             indicator = { icon = "▎", style = "icon" },
             separator_style = "thin",
@@ -133,9 +133,11 @@ you want to change. For tabpage defaults see |bufferline-tabpages|. >lua
         },
     })
 <
-The default `bdelete!` actions discard unsaved edits. Use the non-forcing
-example above or set each action to false to disable it. Middle click has
-no action by default. See |bufferline-mouse-actions|.
+By default, closing a buffer preserves unsaved edits. Right-click inherits
+`close_command` unless you configure it separately. Set either action to
+false to disable it. Middle click has no action by default. The far-right
+tabpage button closes a native tab in buffer mode. In tabs mode it uses
+`close_command`. See |bufferline-mouse-actions|.
 
 Set `always_show_bufferline = false` to hide the line below two listed
 buffers or two tabpages. Set `auto_toggle_bufferline = false` to manage
@@ -368,7 +370,7 @@ Group commands work in buffer mode. Use tab completion for the group name.
         Collapse or expand the group.
 :BufferLineGroupClose {group}                          *:BufferLineGroupClose*
         Apply `close_command` to currently listed, accepted members, including
-        collapsed members. The default "bdelete! %d" discards changes.
+        collapsed members. The default "bdelete %d" keeps unsaved edits.
         Disabling the action or declining a close preserves the pin. Pins in
         other scopes survive. A successful deletion releases the target pin.
 
@@ -547,7 +549,7 @@ Jump positions include off-screen entries and skip collapsed groups. With
         Close entries to the left, to the right, or on both sides of the
         current entry. This includes off-screen entries in expanded groups.
         Each target is passed to `close_command`. In buffer mode the default
-        "bdelete! %d" discards unsaved changes. In tabs mode the default
+        "bdelete %d" keeps unsaved edits. In tabs mode the default
         closes the tabpage. Set the option to false to disable both actions.
 
 See |bufferline-group-commands| for group actions and |:BufferLineTabRename|

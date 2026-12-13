@@ -34,29 +34,49 @@ local function get_current_element()
   return api.nvim_get_current_buf()
 end
 
----Handle a user "command" which can be a string or a function
----@param command string|function
----@param id number
----@param after? function
-local function handle_user_command(command, id, after)
-  if not command or command == "" then return end
-  if type(command) == "function" then
-    command(id)
-    if after then after() end
-  elseif type(command) == "string" then
-    -- Defer Ex commands until Neovim has finished handling the click. A
-    -- subsequent setup may have replaced the action or the target's mode.
-    local options = config.options
-    local listed = config:is_bufferline() and api.nvim_buf_is_valid(id) and vim.bo[id].buflisted
-    local is_valid = config:is_tabline() and api.nvim_tabpage_is_valid or api.nvim_buf_is_valid
-    vim.schedule(function()
-      if config.options ~= options or not is_valid(id) then return end
-      if listed and not vim.bo[id].buflisted then return end
-      vim.cmd(fmt(command, id))
-      if after then after() end
-      ui.refresh()
+local function valid_target(id)
+  if type(id) ~= "number" or id <= 0 then return false end
+  if config:is_tabline() then return api.nvim_tabpage_is_valid(id) end
+  return api.nvim_buf_is_valid(id) and vim.bo[id].buflisted
+end
+
+-- A failed handler is never an invitation to run a fallback deletion.
+-- Ex actions run after mouse dispatch, when the scope may already have changed.
+local function handle_user_command(command, id, closing)
+  if not command or command == "" or not valid_target(id) then return end
+  local options, tab = config.options, api.nvim_get_current_tabpage()
+  local function invoke()
+    if options ~= config.options or not valid_target(id) then return end
+    local buffers = config:is_bufferline()
+    if buffers and tab ~= api.nvim_get_current_tabpage() then return end
+    local ok, err = pcall(function()
+      if type(command) == "function" then
+        command(id)
+      else
+        vim.cmd(fmt(command, id))
+      end
     end)
+    if not ok then
+      utils.notify("Action failed for " .. id .. ": " .. tostring(err), "warn")
+      return false
+    end
+    -- :bdelete can leave a valid, unloaded buffer. A refusal, scope
+    -- change or disabled action must leave its membership intact.
+    if
+      closing
+      and buffers
+      and api.nvim_buf_is_valid(id)
+      and not api.nvim_buf_is_loaded(id)
+      and not vim.bo[id].buflisted
+    then
+      groups.remove_id_from_manual_groupings(id)
+    end
+    return true
   end
+  if type(command) == "function" then return invoke() end
+  vim.schedule(function()
+    if invoke() then ui.refresh() end
+  end)
 end
 
 ---@param position number
@@ -66,11 +86,7 @@ local function handle_group_click(position)
 end
 
 ---@param id number
-local function handle_close(id)
-  local options = config.options
-  local close = options.close_command
-  handle_user_command(close, id)
-end
+function M.close(id) return handle_user_command(config.options.close_command, id, true) end
 
 ---@param id number
 function M.handle_win_click(id)
@@ -88,7 +104,9 @@ local cmds = {
 ---@param button string
 local function handle_click(id, _, button)
   local options = config.options
-  if id then handle_user_command(options[cmds[button]], id) end
+  local action = options[cmds[button]]
+  if action == options.close_command then return M.close(id) end
+  handle_user_command(action, id)
 end
 
 ---Call func with the entry at a one-based viewport position and the visible list.
@@ -136,22 +154,9 @@ function M.select()
   end)
 end
 
-function M.close_with_pick()
-  pick.choose_then(function(id) handle_close(id) end)
-end
+function M.close_with_pick() pick.choose_then(M.close) end
 
-function M.unpin_and_close(id)
-  local target = id or get_current_element()
-  if config:is_tabline() then return handle_close(target) end
-  if not api.nvim_buf_is_valid(target) then return end
-  if not api.nvim_buf_is_loaded(target) and not vim.bo[target].buflisted then return handle_close(target) end
-  handle_user_command(config.options.close_command, target, function()
-    -- Wipes already release membership. :bdelete can leave a valid, unloaded buffer.
-    if api.nvim_buf_is_valid(target) and not api.nvim_buf_is_loaded(target) and not vim.bo[target].buflisted then
-      groups.remove_id_from_manual_groupings(target)
-    end
-  end)
-end
+function M.unpin_and_close(id) return M.close(id or get_current_element()) end
 
 ---Jump by viewport position, or by full jump order when absolute is true.
 ---A missing position (including -1) selects the last entry in that list.
@@ -268,19 +273,14 @@ local function close_matching(direction)
   local index = M.get_current_element_index(state)
   if not index then return end
   local options = config.options
-  local tabs = config:is_tabline()
+  local tab = api.nvim_get_current_tabpage()
   for i, item in ipairs(vim.list_slice(state.components)) do
     if config.options ~= options then break end
     local wanted = (not direction and i ~= index)
       or (direction == "left" and i < index)
       or (direction == "right" and i > index)
-    if wanted then
-      if tabs and api.nvim_tabpage_is_valid(item.id) then
-        handle_close(item.id)
-      elseif not tabs and api.nvim_buf_is_valid(item.id) and vim.bo[item.id].buflisted then
-        handle_close(item.id)
-      end
-    end
+    if config:is_bufferline() and tab ~= api.nvim_get_current_tabpage() then break end
+    if wanted and M.close(item.id) == false then break end
   end
   ui.refresh()
 end
@@ -310,7 +310,7 @@ function M.rename_tab(args)
   tabpage.rename_tab(tabnr, name)
 end
 
-_G.___bufferline_private.handle_close = handle_close
+_G.___bufferline_private.handle_close = M.close
 _G.___bufferline_private.handle_click = handle_click
 _G.___bufferline_private.handle_group_click = handle_group_click
 

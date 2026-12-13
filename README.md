@@ -106,11 +106,10 @@ and `:edit second.lua`. Each listed buffer gets an entry in the tabline.
 | Pin or unpin the current buffer | `:BufferLineTogglePin` |
 | Move the current buffer one position | `:BufferLineMovePrev` or `:BufferLineMoveNext` |
 
-**Protect unsaved edits.** In buffer mode, the default close action and
-right-click both use `bdelete! %d`, which discards unsaved changes. The
-example below uses `bdelete %d` so Neovim can refuse the deletion.
-`close_command` also applies to group, pick and bulk closes. Set it to
-`false` to disable those actions. Right-click has its own option.
+**Closing buffers.** The default `bdelete %d` leaves unsaved edits open.
+The close icon, right-click, pick, group and bulk closes use `close_command`.
+Set it to `false` to disable them or supply a handler. An explicit
+`right_mouse_command` takes precedence, for example to open a context menu.
 
 ## Configuration
 
@@ -123,8 +122,7 @@ require("bufferline").setup({
   options = {
     -- Keep the active filename on screen when the normal layout cannot fit it.
     compact = true,
-    close_command = "bdelete %d",
-    right_mouse_command = "bdelete %d",
+    right_mouse_command = false, -- keep the close button, disable right-click
     -- Display the position accepted by :BufferLineGoToBuffer.
     numbers = function(item) return tostring(item.jump_position) end,
   },

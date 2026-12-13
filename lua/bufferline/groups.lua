@@ -351,11 +351,12 @@ function M.action(name, action)
     -- members now, including collapsed entries, before any close mutates them.
     local group = group_by_name(name)
     if not group then return end
+    local tab = api.nvim_get_current_tabpage()
     local targets = require("bufferline.buffers").get_components(state)
     for _, buffer in ipairs(targets) do
-      if group_state.user_groups[group.id] ~= group then break end
+      if group_state.user_groups[group.id] ~= group or api.nvim_get_current_tabpage() ~= tab then break end
       if buffer.group == group.id and api.nvim_buf_is_valid(buffer.id) and vim.bo[buffer.id].buflisted then
-        commands.unpin_and_close(buffer.id)
+        if commands.close(buffer.id) == false then break end
       end
     end
     ui.refresh()
