@@ -67,14 +67,13 @@ CONFIGURATION					     *bufferline-configuration*
 Pass display and behavior settings in `options` and color overrides in
 `highlights`. With lazy.nvim, use the same table as the plugin's `opts`.
 This example keeps the filename visible on narrow screens, shows jump
-positions and asks Neovim to refuse deletion of unsaved buffers. >lua
+positions and lets you click a hidden count to choose a buffer. >lua
 
     require("bufferline").setup({
         options = {
             compact = true,
             numbers = function(entry) return tostring(entry.jump_position) end,
-            close_command = "bdelete %d",
-            right_mouse_command = "bdelete %d",
+            clickable_trunc_markers = true,
         },
     })
 <

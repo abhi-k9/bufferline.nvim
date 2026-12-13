@@ -46,12 +46,12 @@ The corresponding behavior is exercised in `tests/jump_positions_spec.lua`,
 
 | Area | Patch scope |
 | --- | --- |
-| Redraw cost | One listed-buffer query per frame. Duplicate names are partitioned by path suffix, to a maximum of ten parts. No disabled tab indicators are built. |
+| Redraw cost | One listed-buffer snapshot per frame. Widths and window visibility are frame-local. Duplicate names are partitioned by path suffix, to a maximum of ten parts. No disabled tab indicators are built. |
 | Close actions | Group close resolves listed, accepted buffers in the live scope. Group, pick and bulk closes honor the configured action. A disabled or declined group close preserves pins. |
 | Group lifecycle | Each setup builds a new ordered registry. Session persistence lives in `pins.lua`, label rendering in `group_view.lua`. Commands use buffer IDs only in buffer mode. |
 | Layout | Two clipping boundaries preserve jump order. Literal prefixes, group labels and sidebar text escape percent signs. Hover counts group cells while skipping them as targets. |
 | Pin persistence | Versioned JSON filename list; validate the complete payload; exact name index; repeated SessionLoadPost; owned autocmd group; stale pins cleared independently of other groups; invalid IDs, unnamed buffers, renames and wipes handled. |
-| Public API | `is_pinned(bufnr)` on bufferline and bufferline.groups, without requiring a redraw. |
+| Public API | `is_pinned(bufnr)` on bufferline and bufferline.groups, without requiring a redraw. Use `toggle_pin(id)` and `close(id)` for menu actions and `get_elements({ refresh = true })` for a live snapshot. |
 | Staged sessions | `restore_pins()` and `restore_order()` after a loader recreates hidden buffers. SessionLoadPost runs before the config's scope hook. Missing names remain available for the second pass. |
 | Insertion order | Use the previous rendered position for insert-after-current. Preserve the order of existing buffers across redraws for insert-at-end, following upstream [#1056](https://github.com/akinsho/bufferline.nvim/pull/1056). |
 | Tabpages | Moves and explicit sorts update native tab order. Filters receive the tab's window buffer list. Repeated splits contribute diagnostic counts once. |
@@ -107,6 +107,54 @@ path, run [layout](tests/layout_spec.lua), [duplicate paths](tests/duplicates_sp
 [cached diagnostics](tests/diagnostic_cache_spec.lua) and the
 [redraw fixtures](CONTRIBUTING.md#run-the-checks). The
 [help tests](tests/help_spec.lua) compare the documented defaults with setup.
+
+### Linux redraw measurements, Neovim 0.13.0
+
+On 2026-12-13 the manual fixtures compared `f24204c` to the runtime at
+`4e9647e`. These are local timings in milliseconds. Redraw rows are medians
+of 240 samples per version at 120 columns, alternating checkout order over
+four runs with 20 warm-ups each. Timing includes the complete expression.
+
+| Total | Listed | Filename | Before | After |
+| ---: | ---: | --- | ---: | ---: |
+| 10 | 10 | Distinct | 0.190 | 0.127 |
+| 50 | 50 | Distinct | 0.766 | 0.392 |
+| 100 | 100 | Distinct | 1.556 | 0.767 |
+| 500 | 500 | Distinct | 12.284 | 3.630 |
+| 1,000 | 1,000 | Distinct | 31.483 | 7.341 |
+| 400 | 50 | Distinct | 0.792 | 0.473 |
+| 400 | 50 | init.lua | 0.909 | 0.580 |
+| 400 | 400 | init.lua | 10.019 | 3.897 |
+| 1,000 | 1,000 | init.lua | 38.317 | 10.453 |
+
+Eight of nine benchmark hashes matched. In the 400/50 repeated case,
+budgeting the three spaces in each truncation marker exactly fits a fourth
+entry (position 27). The right count falls from 24 to 23. All 12 navigation
+stages passed. The only raw parity change was the tabs-mode close control,
+which now targets the configured handler with the active tab handle.
+
+A separate instrumented 1,000-entry frame reduced current-buffer queries
+from 1,500 to one, bufwinnr calls from 999 to zero and measured width calls
+from 17,010 to 3,010. Lua heap growth with collection paused went from
+about 7.8 to 3.3 MiB. Directory checks remain live (1,000 per frame)
+because the filesystem can change without a buffer event.
+
+The workload rows average two run medians per revision in alternating
+order. Each run timed 60 operations after 20 warm-ups. These measure the
+operation plus redraw. The LSP case measures drawing with two initialized
+Pyright 1.1.414 clients attached, excluding server startup and analysis.
+
+| Workload | Before | After |
+| --- | ---: | ---: |
+| Switch between two of 100 buffers | 1.535 | 0.713 |
+| Switch between two tabs, 200 buffers | 4.663 | 1.861 |
+| Same with scope.nvim 0342fc3, 100 listed per tab | 12.481 | 2.130 |
+| Directory sort, groups, pins and filter, 334 of 500 accepted | 12.768 | 3.224 |
+| Resize between 32 and 180 columns | 3.567 | 1.547 |
+| Alternate default and habamax | 4.797 | 4.415 |
+| Replace 100 of 10,000 diagnostics, live | 9.840 | 8.085 |
+| Same update, cached | 2.236 | 1.328 |
+| Two attached LSP clients, 100 buffers | 1.668 | 0.898 |
 
 ### Linux redraw measurements, Neovim 0.12.6
 

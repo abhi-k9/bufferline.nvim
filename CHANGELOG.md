@@ -1,5 +1,20 @@
 # Changelog
 
+## Maintenance fork · 2026-12-13
+
+- Default closes keep unsaved edits. Right-click inherits `close_command`
+  unless explicitly configured. Failed callbacks leave the target alone.
+- Only visible entries need click regions and icon highlights. Sorting,
+  diagnostic source checks and scope changes do less repeated work.
+- Set `clickable_trunc_markers = true` for mouse access to the full picker.
+  Set `diagnostics_highlight_name = false` with a badge formatter to keep
+  the filename in its normal color. Empty number labels take no space.
+- Letter picking prioritizes entries near the active one. The name picker
+  ignores stale choices. Lua integrations can call `toggle_pin(id)`,
+  `close(id)` and `get_elements({ refresh = true })`.
+- Unicode clipping budgets for wide ellipses and keeps combining marks
+  together. Sidebar offsets include the separator's display width.
+
 ## [4.9.1](https://github.com/akinsho/bufferline.nvim/compare/v4.9.0...v4.9.1) (2025-01-14)
 
 

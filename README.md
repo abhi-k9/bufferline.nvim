@@ -122,6 +122,7 @@ require("bufferline").setup({
   options = {
     -- Keep the active filename on screen when the normal layout cannot fit it.
     compact = true,
+    clickable_trunc_markers = true, -- click a hidden count to open the picker
     right_mouse_command = false, -- keep the close button, disable right-click
     -- Display the position accepted by :BufferLineGoToBuffer.
     numbers = function(item) return tostring(item.jump_position) end,
@@ -200,7 +201,9 @@ Neither command takes a stable ID. See `:help bufferline-tabpages`.
 
 Set `options.diagnostics` to `"nvim_lsp"` for Neovim diagnostics or `"coc"`
 for coc.nvim. By default the label color reflects severity. Add
-`options.diagnostics_indicator` to display a count. Set
+`options.diagnostics_indicator` to display a count. To keep active, pinned and
+inactive label colors while coloring only the badge, also set
+`options.diagnostics_highlight_name = false`. Set
 `options.diagnostics_cache = true` to reuse Neovim severity counts between
 redraws. See `:help bufferline-diagnostics-cache` for invalidation rules.
 
@@ -324,7 +327,10 @@ The `persist_buffer_sort` option defaults to true.
 
 Run `:BufferLineSelect` to select buffers in the current scope, including buffers
 clipped by width and buffers in collapsed groups. It uses your configured
-`vim.ui.select` provider.
+`vim.ui.select` provider. The list shows jump positions, pins, unsaved edits
+and directories for duplicate names. Set `clickable_trunc_markers = true` to
+open it from either edge of the strip. For visible entries use
+`:BufferLinePick` or `:BufferLinePickClose`. Press Esc to cancel.
 
 ---
 
@@ -340,6 +346,9 @@ normal layout is too wide. See `:help bufferline-compact`.
 <img width="899" alt="Screen Shot 2022-03-31 at 18 13 50" src="https://user-images.githubusercontent.com/22454918/161112867-ba48fdf6-42ee-4cd3-9e1a-7118c4a2738b.png">
 
 Use `:BufferLineTogglePin` to keep the current buffer in the pinned group.
+A context menu can call `require("bufferline").toggle_pin(bufnr)` without
+changing the active window. Use `get_elements({ refresh = true })` to read
+the latest jump order before a pending redraw.
 With `:set sessionoptions+=globals`, named buffers can recover their pins
 when a session is restored. See `:help bufferline-pinning`.
 

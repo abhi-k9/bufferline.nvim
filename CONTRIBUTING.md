@@ -58,8 +58,9 @@ specific to one entry belong on its segments.
 - [Duplicate names](lua/bufferline/duplicates.lua) partitions matching names
   by path suffix. Identical paths share one depth. The split cache expires at
   the next collection, so a rename needs no invalidation hook.
-- [UI](lua/bufferline/ui.lua) builds segments and measures them in screen
-  cells. [Layout](lua/bufferline/layout.lua) clips the wider side by moving
+- [UI](lua/bufferline/ui.lua) measures entries in cells and builds click
+  regions, spacing and icon highlights only for entries that fit. The current
+  tab's window map and glyph widths live for one frame. [Layout](lua/bufferline/layout.lua) clips the wider side by moving
   its outer boundary. Only then can the renderer pick the final separators.
 - [Segments](lua/bufferline/segments.lua) applies highlight extensions and
   click regions. Mark literal text with `attr.escape = true`. Escaping a
@@ -112,6 +113,28 @@ Use the same Neovim build and working directory, alternate checkout order and
 compare the `sha256` values before comparing median `samples_ms`. To exercise
 the duplicate search at larger scale, try `400 400 repeated`. For a change
 to diagnostic rendering, also run `bash scripts/test.sh tests/diagnostic_cache_spec.lua`.
+
+For a complete size sweep use 10, 50, 100, 500 and 1000 as both counts.
+Run the following workloads with the same checkout argument on each revision.
+Each sample includes an operation and the resulting tabline expression.
+The last two commands need an existing scope.nvim checkout and the Pyright
+language server respectively. The test starts two clients for a synthetic
+Python buffer. Use a disposable working directory.
+
+```sh
+for scenario in switch tabs groups resize colors live cached; do
+  nvim --headless -u NONE -i NONE -l tests/manual/workload_bench.lua . "$scenario"
+done
+nvim --headless -u NONE -i NONE -l tests/manual/workload_bench.lua . scope /path/to/scope.nvim
+nvim --headless -u NONE -i NONE -l tests/manual/workload_bench.lua . lsp /path/to/pyright-langserver
+```
+
+The diagnostic cases construct independent objects for every buffer and
+verify exactly 100 owners with 100 diagnostics each before warm-up. Each
+iteration replaces one buffer's batch. The count and severity assertion
+runs outside the timed interval. Preserve these checks when editing the fixture.
+Inspect mismatched hashes with the optional raw-output argument to
+`redraw_bench.lua` and explain any intentional layout or click-region change.
 
 The maintenance notes cover the upstream base, session format, and how to run
 the optional attached-UI integration probe. [Fork notes](FORK.md)
