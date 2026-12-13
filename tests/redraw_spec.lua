@@ -55,6 +55,30 @@ describe("listed buffers during redraw", function()
     assert.is_truthy(nvim_bufferline():find("BufferLineBackground#visible.lua", 1, true))
   end)
 
+  it("preserves Neovim filename and extension semantics for icon and name callbacks", function()
+    local seen = {}
+    line.setup({
+      options = {
+        get_element_icon = function(opts)
+          seen[opts.path] = opts.extension
+          return ""
+        end,
+        name_formatter = function(item)
+          assert.equals(vim.fn.fnamemodify(item.path, ":t"), item.name)
+          return item.name
+        end,
+      },
+    })
+    for i, name in ipairs({ ".env", ".a.b", "a..b", "file.", "file", "界.λ", "file.tar.gz", "100%.lua" }) do
+      local id = i == 1 and api.nvim_get_current_buf() or api.nvim_create_buf(true, false)
+      api.nvim_buf_set_name(id, "nested.dir/" .. name)
+    end
+    nvim_bufferline()
+    for _, item in ipairs(require("bufferline.state").components) do
+      assert.equals(vim.fn.fnamemodify(item.path, ":e"), seen[item.path])
+    end
+  end)
+
   it("skips candidates wiped by an earlier formatter", function()
     local first = api.nvim_get_current_buf()
     local other = api.nvim_create_buf(true, false)

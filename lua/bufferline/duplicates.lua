@@ -57,7 +57,6 @@ local function distinguish(candidates, depths, depth)
 end
 
 local function mark_bucket(matches)
-  if #matches < 2 then return end
   -- Two tabs can display the very same path. Distinguish that path from
   -- *other* paths once and retain the special label for identical entries.
   local distinct, counts, depths = {}, {}, {}
@@ -84,19 +83,27 @@ function M.mark(elements)
       local group = separate_groups and element.group or false
       local names = groups[group]
       if not names then
-        names = {}
+        names = { first = {}, matches = {} }
         groups[group] = names
       end
-      local matches = names[element.name]
-      if not matches then
-        names[element.name] = { element }
+      -- Most labels are unique. Keep the first entry directly and only
+      -- allocate a list when a second entry needs a distinguishing prefix.
+      local name = element.name
+      local first = names.first[name]
+      if not first then
+        names.first[name] = element
       else
+        local matches = names.matches[name]
+        if not matches then
+          matches = { first }
+          names.matches[name] = matches
+        end
         matches[#matches + 1] = element
       end
     end
   end
   for _, names in pairs(groups) do
-    for _, matches in pairs(names) do
+    for _, matches in pairs(names.matches) do
       mark_bucket(matches)
     end
   end

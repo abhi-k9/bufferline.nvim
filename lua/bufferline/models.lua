@@ -141,6 +141,16 @@ end
 ---@type bufferline.Buffer
 local Buffer = Component:new({ type = "buffer" })
 
+-- Avoid two Vimscript calls per buffer for POSIX paths. A leading dot
+-- alone does not introduce an extension. Keep Neovim's native handling of
+-- drive letters, mixed separators and shellslash on Windows.
+local windows = fn.has("win32") == 1
+local function filename_parts(path)
+  if windows then return fn.fnamemodify(path, ":t"), fn.fnamemodify(path, ":e") end
+  local name = path:match("^.*/(.*)$") or path
+  return name, name:match("^.+%.(.*)$") or ""
+end
+
 ---create a new buffer class
 ---@param buf bufferline.Buffer
 ---@return bufferline.Buffer
@@ -151,8 +161,8 @@ function Buffer:new(buf, options)
   buf.modifiable = api.nvim_get_option_value("modifiable", target)
   buf.modified = api.nvim_get_option_value("modified", target)
   buf.buftype = api.nvim_get_option_value("buftype", target)
-  buf.extension = fn.fnamemodify(buf.path, ":e")
-  local filename = fn.fnamemodify(buf.path, ":t")
+  local filename, extension = filename_parts(buf.path)
+  buf.extension = extension
   local is_directory = buf.path ~= "" and fn.isdirectory(buf.path) > 0
   buf.icon, buf.icon_highlight = "", ""
   if options.show_buffer_icons or options.get_element_icon then
