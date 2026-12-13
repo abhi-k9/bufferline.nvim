@@ -128,7 +128,8 @@ function M.combine(diagnostics)
 end
 
 ---@param opts table
-function M.get(opts)
+---@param buffers? integer[] All buffer IDs from the current frame, including unlisted buffers
+function M.get(opts, buffers)
   if is_disabled(opts.diagnostics) then return setmetatable({}, mt) end
   local native = opts.diagnostics == "nvim_lsp"
   if is_insert() then
@@ -138,7 +139,7 @@ function M.get(opts)
   end
   if native then
     local cache = require("bufferline.diagnostic_cache")
-    local result = opts.diagnostics_cache and cache.get() or cache.scan()
+    local result = opts.diagnostics_cache and cache.get(buffers) or cache.scan(buffers)
     last_diagnostics_result.nvim_lsp = result
     return result
   end

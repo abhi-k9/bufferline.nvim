@@ -55,9 +55,11 @@ local M = {
 
 --- @param listed_buffers? integer[]
 --- @return bufferline.Component[]
-local function collect(listed_buffers)
+--- @param buffers_snapshot? integer[]
+local function collect(listed_buffers, buffers_snapshot)
   local is_tabline = config:is_tabline()
-  local components = is_tabline and tabpages.get_components(state) or buffers.get_components(state, listed_buffers)
+  local components = is_tabline and tabpages.get_components(state)
+    or buffers.get_components(state, listed_buffers, buffers_snapshot)
 
   -- Insertion-based ordering needs the previous render to place newly opened buffers.
   -- Capture that order before state.set publishes the new one.
@@ -75,10 +77,11 @@ local function collect(listed_buffers)
 end
 
 --- @param listed_buffers? integer[]
+--- @param buffers_snapshot? integer[]
 --- @return string, bufferline.Segment[][]
-local function bufferline(listed_buffers)
+local function bufferline(listed_buffers, buffers_snapshot)
   local is_tabline = config:is_tabline()
-  local components = collect(listed_buffers)
+  local components = collect(listed_buffers, buffers_snapshot)
   -- Number labels and absolute jumps share the same focusable, unclipped list.
   state.set({ components = components })
   local frame = ui.new_frame()
@@ -141,10 +144,15 @@ end
 function _G.nvim_bufferline()
   -- Auto-hide counts every listed buffer. Pass the same snapshot to the renderer,
   -- which can then apply the user's filter without another query.
-  local listed_buffers
-  if not config:is_tabline() then listed_buffers = utils.get_valid_buffers() end
+  local listed_buffers, buffers_snapshot
+  if not config:is_tabline() then
+    -- Native diagnostic counts include unlisted buffers. Keep the original
+    -- inventory separate from the list passed to user filters.
+    buffers_snapshot = api.nvim_list_bufs()
+    listed_buffers = utils.get_valid_buffers(buffers_snapshot)
+  end
   toggle_bufferline(listed_buffers and #listed_buffers)
-  return bufferline(listed_buffers)
+  return bufferline(listed_buffers, buffers_snapshot)
 end
 
 ---@param conf bufferline.Config

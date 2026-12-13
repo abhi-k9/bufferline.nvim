@@ -98,12 +98,13 @@ M.path_sep = fn.has("win32") == 1 and "\\" or "/"
 ---@return integer
 function M.get_buf_count() return #M.get_valid_buffers() end
 
+---@param buffers? integer[]
 ---@return integer[]
-function M.get_valid_buffers()
+function M.get_valid_buffers(buffers)
   -- getbufinfo also copies every buffer's variables, marks and windows.
   -- Scope changes buflisted on tab switches, so take a fresh snapshot.
   local valid_bufs, opts = {}, {}
-  for _, buf in ipairs(api.nvim_list_bufs()) do
+  for _, buf in ipairs(buffers or api.nvim_list_bufs()) do
     opts.buf = buf
     if api.nvim_get_option_value("buflisted", opts) then valid_bufs[#valid_bufs + 1] = buf end
   end

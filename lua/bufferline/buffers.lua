@@ -58,8 +58,9 @@ end
 ---Return a list of the buffers open in nvim as Components
 ---@param state bufferline.State
 ---@param listed_buffers? integer[]
+---@param buffers_snapshot? integer[]
 ---@return bufferline.Buffer[]
-function M.get_components(state, listed_buffers)
+function M.get_components(state, listed_buffers, buffers_snapshot)
   local options = config.options
   local buf_nums = listed_buffers or utils.get_valid_buffers()
   buf_nums = M.filter(buf_nums, options.custom_filter)
@@ -69,7 +70,7 @@ function M.get_components(state, listed_buffers)
   duplicates.reset()
   ---@type bufferline.Buffer[]
   local components = {}
-  local all_diagnostics = diagnostics.get(options)
+  local all_diagnostics = diagnostics.get(options, buffers_snapshot)
   local Buffer = models.Buffer
   for _, buf_id in ipairs(buf_nums) do
     -- A user filter or formatter can wipe a later candidate.
