@@ -26,7 +26,7 @@ jobs:
           args: --check --config-path=stylua.toml lua/ tests/
 
   tests:
-    runs-on: ubuntu-24.04
+    runs-on: ${{ matrix.os }}
     timeout-minutes: 8
     strategy:
       fail-fast: false
@@ -34,7 +34,15 @@ jobs:
       matrix:
         # Keep the fork's minimum version and the tested 0.12 patch release
         # covered alongside the host's 0.13 baseline.
+        os: [ubuntu-24.04]
         neovim: [v0.12.0, v0.12.6, v0.13.0]
+        # These probes use only the release binary. The full Plenary
+        # runner below relies on Bash and GNU timeout on Linux.
+        include:
+          - os: macos-15
+            neovim: v0.13.0
+          - os: windows-2025
+            neovim: v0.13.0
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
@@ -43,9 +51,22 @@ jobs:
         with:
           neovim: true
           version: ${{ matrix.neovim }}
+      - name: Verify redraw navigation, event suppression and diagnostic counts
+        shell: bash
+        working-directory: ${{ runner.temp }}
+        run: |
+          nvim --version
+          probes="$GITHUB_WORKSPACE/tests/manual"
+          nvim --headless -u NONE -i NONE -l "$probes/redraw_parity.lua" "$GITHUB_WORKSPACE" > /dev/null
+          nvim --headless -u NONE -i NONE -l "$probes/diagnostic_events.lua" "$GITHUB_WORKSPACE"
+          for mode in live cached; do
+            nvim --headless -u NONE -i NONE -l "$probes/diagnostic_bench.lua" "$GITHUB_WORKSPACE" 100 "$mode" mixed > /dev/null
+          done
       - name: Install pinned test dependencies
+        if: runner.os == 'Linux'
         timeout-minutes: 3
         run: bash scripts/bootstrap-tests.sh
       - name: Run upstream suite and focused regressions
+        if: runner.os == 'Linux'
         timeout-minutes: 3
         run: bash scripts/test.sh
