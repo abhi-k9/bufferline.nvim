@@ -7,6 +7,7 @@ authorship, README and GPL-3.0 license are retained. The diagnostic cache and it
 regressions were adapted from abhi-k9/nvim-config. No runtime dependency is added.
 
 The fork supports Neovim 0.12.0 and later. Linux CI covers 0.12.0, 0.12.6 and 0.13.0.
+Windows and macOS CI check redraw navigation and diagnostics on 0.13.0.
 The fork focuses on changes that serve nvim-config while maintaining upstream
 command, click and theming compatibility. The config owns safe deletion and its
 safe-close mappings.
@@ -55,7 +56,7 @@ The corresponding behavior is exercised in `tests/jump_positions_spec.lua`,
 | Staged sessions | `restore_pins()` and `restore_order()` after a loader recreates hidden buffers. SessionLoadPost runs before the config's scope hook. Missing names remain available for the second pass. |
 | Insertion order | Use the previous rendered position for insert-after-current. Preserve the order of existing buffers across redraws for insert-at-end, following upstream [#1056](https://github.com/akinsho/bufferline.nvim/pull/1056). |
 | Tabpages | Moves and explicit sorts update native tab order. Filters receive the tab's window buffer list. Repeated splits contribute diagnostic counts once. |
-| Diagnostics | Opt-in `diagnostics_cache`, default false. Exact severity summaries per namespace/buffer, live enable filters, event invalidation and provider-specific insert snapshots. No diagnostic getter interception. |
+| Diagnostics | Live counts by default. Dense batches use native severity counts with a coverage check. The optional `diagnostics_cache` tracks source changes, checks enablement on each read and reseeds after sessions. Call `refresh_diagnostics()` after a silent producer skips notifications. |
 | Compact layout | Opt-in `options.compact` keeps the active filename visible when space runs short. The companion config enables it. |
 | Buffer picker | `:BufferLineSelect` uses `vim.ui.select` to browse the current scope, including clipped buffers and collapsed groups. |
 | Neovim compatibility | Backport [#1051](https://github.com/akinsho/bufferline.nvim/pull/1051), original commit `2ce76b44f9476ccd9b1a53ca932b86bf425dd9b6`, preserving Maria Solano's authorship. `vim.nonnil` when available, `vim.F.if_nil` otherwise. |
@@ -107,6 +108,11 @@ path, run [layout](tests/layout_spec.lua), [duplicate paths](tests/duplicates_sp
 [cached diagnostics](tests/diagnostic_cache_spec.lua) and the
 [redraw fixtures](CONTRIBUTING.md#run-the-checks). The
 [help tests](tests/help_spec.lua) compare the documented defaults with setup.
+
+The [diagnostic benchmark and results](tests/manual/diagnostic_bench.md)
+compare the host pin with the redraw changes at 100, 500 and 1,000 buffers.
+The [lifecycle tests](tests/diagnostic_lifecycle_spec.lua) cover sources,
+session restoration, clipping, click targets and suppressed change events.
 
 ### Linux redraw measurements, Neovim 0.13.0
 

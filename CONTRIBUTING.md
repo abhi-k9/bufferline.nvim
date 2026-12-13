@@ -57,11 +57,21 @@ specific to one entry belong on its segments.
 
 - [Duplicate names](lua/bufferline/duplicates.lua) partitions matching names
   by path suffix. Identical paths share one depth. The split cache expires at
-  the next collection, so a rename needs no invalidation hook.
+  the next collection, so a rename needs no invalidation hook. Windows paths
+  can contain both separator styles in one buffer name. On POSIX a backslash
+  belongs to the filename. Keep both cases in the [prefix tests](tests/duplicates_spec.lua).
 - [UI](lua/bufferline/ui.lua) measures entries in cells and builds click
   regions, spacing and icon highlights only for entries that fit. The current
-  tab's window map and glyph widths live for one frame. [Layout](lua/bufferline/layout.lua) clips the wider side by moving
-  its outer boundary. Only then can the renderer pick the final separators.
+  tab's window map and glyph widths live for one frame. [Layout](lua/bufferline/layout.lua)
+  clips the wider side by moving its outer boundary. Only then can the
+  renderer pick the final separators. Keep number and diagnostic formatters
+  in the measurement step. A clipped label still affects scrolling and
+  a second callback could return different text.
+- [Diagnostics](lua/bufferline/diagnostic_cache.lua) counts dense batches
+  without copying their messages. The buffer and source counts must add up
+  to the unfiltered total before enablement is applied. Otherwise the full
+  record scan supplies missing pairs. Enablement can change without an
+  event, so even the opt-in cache checks each occupied pair on every read.
 - [Segments](lua/bufferline/segments.lua) applies highlight extensions and
   click regions. Mark literal text with `attr.escape = true`. Escaping a
   percent sign before measuring it would count an extra cell.
@@ -92,8 +102,10 @@ bash scripts/test.sh
 stylua --check --config-path=stylua.toml lua/ tests/
 ```
 
-CI runs the suite on Linux with Neovim 0.12.0, 0.12.6 and 0.13.0 and checks formatting
-with StyLua 2.3.1. [CI workflow](.github/workflows/ci.yaml)
+[CI](.github/workflows/ci.yaml) runs the suite on Linux with Neovim 0.12.0,
+0.12.6 and 0.13.0 and checks formatting with StyLua 2.3.1. Windows and macOS
+also run the standalone navigation, event and mixed-source diagnostic probes
+on 0.13.0. Timing differences never fail CI.
 
 For a redraw change, the parity probe checks the raw tabline and navigation
 after renaming, filtering, pinning, reordering and switching tabs. Run this
@@ -112,7 +124,11 @@ The arguments are checkout, total buffers, listed buffers and naming pattern.
 Use the same Neovim build and working directory, alternate checkout order and
 compare the `sha256` values before comparing median `samples_ms`. To exercise
 the duplicate search at larger scale, try `400 400 repeated`. For a change
-to diagnostic rendering, also run `bash scripts/test.sh tests/diagnostic_cache_spec.lua`.
+to diagnostic rendering, also run `bash scripts/test.sh tests/diagnostic_cache_spec.lua`
+and `bash scripts/test.sh tests/diagnostic_lifecycle_spec.lua`. The latter
+starts a fresh Neovim to test `OptionSet`, which Neovim skips during startup.
+The [diagnostic benchmark](tests/manual/diagnostic_bench.md) covers paired
+live and cached timings, allocation probes and individual rendering phases.
 
 For a complete size sweep use 10, 50, 100, 500 and 1000 as both counts.
 Run the following workloads with the same checkout argument on each revision.
