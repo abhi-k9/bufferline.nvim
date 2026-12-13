@@ -47,6 +47,11 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           persist-credentials: false
+      # The setup action calls unzip directly, outside the Git Bash shell.
+      - name: Expose Git for Windows utilities to the setup action
+        if: runner.os == 'Windows'
+        shell: bash
+        run: echo "$(cygpath -w /usr/bin)" >> "$GITHUB_PATH"
       - uses: rhysd/action-setup-vim@febef33995d6649302e9d88dda81e071b68f16a7 # v1
         with:
           neovim: true
