@@ -96,7 +96,7 @@ local function bufferline(listed_buffers, buffers_snapshot)
   -- Avoid fetching every tab's variables and windows just to count them.
   local tab_count = is_tabline and #components or utils.get_tab_count()
   local indicators = config.options.show_tab_indicators and tab_count > 1 and tabpages.get() or {}
-  local tabline = ui.tabline(components, indicators, tab_count, active)
+  local tabline = ui.tabline(components, indicators, tab_count, active, frame)
 
   state.set({
     __components = components,

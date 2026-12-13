@@ -215,7 +215,21 @@
 ---@field public with? fun(self: bufferline.Group, overrides: bufferline.Group): bufferline.Group
 ---@field auto_close? boolean Collapse when switching groups
 
+---@class bufferline.Measurement : bufferline.RenderContext
+---@field name string
+---@field label? string
+---@field number? bufferline.Segment
+---@field key? bufferline.Segment
+---@field group? bufferline.Segment
+---@field prefix? bufferline.Segment
+---@field suffix bufferline.Segment
+---@field clickable? boolean
+---@field left_pad integer
+---@field right_pad integer
+
 ---@class bufferline.Frame
+---@field measured table<bufferline.Component, bufferline.Measurement>
+---@field decorations table<integer, integer>
 ---@field width fun(text: string): integer
 ---@field current integer
 ---@field visible table<integer,boolean>

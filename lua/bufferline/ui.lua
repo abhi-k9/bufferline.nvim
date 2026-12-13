@@ -278,7 +278,7 @@ end
 ---@param ctx bufferline.RenderContext
 ---@return bufferline.Segment
 local function get_name(ctx)
-  local name = utils.truncate_name(ctx.tab.name, get_max_length(ctx))
+  local name = ctx.name or utils.truncate_name(ctx.tab.name, get_max_length(ctx))
   return { text = name, highlight = ctx.current_highlights.buffer, attr = { escape = true } }
 end
 
@@ -391,6 +391,8 @@ function M.new_frame()
   return {
     current = tabs and api.nvim_get_current_tabpage() or api.nvim_get_current_buf(),
     visible = visible,
+    measured = {},
+    decorations = {},
     width = width,
     options = config.options,
     highlights = config.highlights,
@@ -398,81 +400,110 @@ function M.new_frame()
   }
 end
 
+-- Only the active/visible decoration and separator style affect their
+-- widths. Group colors still resolve separately when segments are emitted.
+local function decoration_width(frame, ctx)
+  local vis = ctx.visibility
+  if frame.decorations[vis] then return frame.decorations[vis] end
+  local left, right = add_separators(ctx)
+  local length = frame.width(add_indicator(ctx).text) + frame.width(right.text)
+  if left then length = length + frame.width(left.text) end
+  frame.decorations[vis] = length
+  return length
+end
+
+-- The closure kept on a visible entry captures only its own measurements.
+-- In particular it cannot keep the other (clipped) entries' contexts alive.
+---@param ctx bufferline.Measurement
+local function prepare(ctx)
+  local element, hl = ctx.tab, ctx.current_highlights
+  local left, right = add_separators(ctx)
+  local diagnostic = ctx.label and diagnostics.component(ctx, ctx.label) or nil
+  local name = get_name(ctx)
+  element.component = function(next_item)
+    local icon = ctx.key
+    if not icon and ctx.options.show_buffer_icons then icon = get_icon(element, ctx.highlights, ctx.visibility) end
+    local suffix = ctx.suffix
+    if ctx.clickable then M.make_clickable("handle_close", element.id, suffix) end
+    local trailing = left or (next_item and not next_item:is_end())
+    return assemble(
+      left,
+      tab_click_handler(element.id),
+      add_indicator(ctx),
+      { text = padding:rep(ctx.left_pad), highlight = hl.buffer },
+      set_id(ctx.number, components.id.number),
+      spacing({ when = ctx.number }),
+      set_id(icon, components.id.icon),
+      spacing({ when = icon }),
+      set_id(ctx.group, components.id.groups),
+      spacing({ when = ctx.group }),
+      set_id(ctx.prefix, components.id.duplicates),
+      set_id(name, components.id.name),
+      spacing({ when = true, highlight = hl.buffer }),
+      set_id(diagnostic, components.id.diagnostics),
+      spacing({ when = has_text(diagnostic) }),
+      { text = padding:rep(ctx.right_pad), highlight = hl.buffer },
+      suffix,
+      spacing(),
+      trailing and right or nil
+    )
+  end
+end
+
 --- @param current_state bufferline.State
 --- @param element bufferline.TabElement
 --- @param frame? bufferline.Frame
 --- @return bufferline.TabElement
 function M.element(current_state, element, frame)
+  local standalone = not frame
   frame = frame or M.new_frame()
-  -- Visibility can query Neovim windows. Resolve it once for all the segments
-  -- in this frame, and never keep it on the long-lived buffer model.
   local vis = element:visibility(frame)
-  local curr_hl = highlights.for_element(element, vis, frame)
   local width = frame.width
+  ---@type bufferline.Measurement
   local ctx = {
     width = width,
     tab = element,
     visibility = vis,
     options = frame.options,
     highlights = frame.highlights,
-    current_highlights = curr_hl,
+    current_highlights = highlights.for_element(element, vis, frame),
     is_picking = current_state.is_picking,
   }
 
-  local duplicate_prefix = duplicates.component(ctx)
-  local group_item = element.group and groups.component(ctx) or nil
-  local diagnostic = diagnostics.component(ctx)
-  local key = ctx.is_picking and element.letter and pick.component(ctx) or nil
-  local icon_text = key and key.text or (ctx.options.show_buffer_icons and element.icon or "")
-  local number_item = numbers.component(ctx)
-  local suffix, clickable = add_suffix(ctx)
-  local indicator = add_indicator(ctx)
-  local left, right = add_separators(ctx)
-  local name = get_name(ctx)
+  -- Formatters can change widths and may have side effects. Evaluate them
+  -- once in jump order, even for entries later clipped from the viewport.
+  ctx.prefix = duplicates.component(ctx)
+  ctx.group = element.group and groups.component(ctx) or nil
+  ctx.label = diagnostics.label(ctx)
+  ctx.key = ctx.is_picking and element.letter and pick.component(ctx) or nil
+  local icon_text = ctx.key and ctx.key.text or (ctx.options.show_buffer_icons and element.icon or "")
+  ctx.number = numbers.component(ctx)
+  ctx.suffix, ctx.clickable = add_suffix(ctx)
+  ctx.name = utils.truncate_name(element.name, get_max_length(ctx), width)
 
-  -- Measure the same pieces that will be emitted, without allocating the
-  -- spacing, click wrappers or icon highlights of clipped entries. Each
-  -- user formatter still runs exactly once, before clipping.
-  local name_size = width(name.text) + width(icon_text) + width(suffix.text) + 1
-  if duplicate_prefix then name_size = name_size + width(duplicate_prefix.text) end
-  local left_pad, right_pad = padding_sizes(ctx, name_size)
-  local length = name_size + left_pad + right_pad + width(indicator.text) + width(right.text) + 1
-  if left then length = length + width(left.text) end
+  local name_size = width(ctx.name) + width(icon_text) + width(ctx.suffix.text) + 1
+  if ctx.prefix then name_size = name_size + width(ctx.prefix.text) end
+  ctx.left_pad, ctx.right_pad = padding_sizes(ctx, name_size)
+  local length = name_size + ctx.left_pad + ctx.right_pad + decoration_width(frame, ctx) + 1
   if icon_text ~= "" then length = length + 1 end
-  if number_item then length = length + width(tostring(number_item.text)) + 1 end
-  if group_item then length = length + width(group_item.text) + 1 end
-  if has_text(diagnostic) then length = length + width(diagnostic.text) + 1 end
+  if ctx.number then length = length + width(tostring(ctx.number.text)) + 1 end
+  if ctx.group then length = length + width(ctx.group.text) + 1 end
+  if ctx.label and ctx.label ~= "" then length = length + width(ctx.label) + 1 end
   element.length = length
 
-  element.component = function(next_item)
-    local icon = key
-    if not icon and ctx.options.show_buffer_icons then icon = get_icon(element, ctx.highlights, vis) end
-    if clickable then M.make_clickable("handle_close", element.id, suffix) end
-    local trailing = left or (next_item and not next_item:is_end())
-    return assemble(
-      left,
-      tab_click_handler(element.id),
-      indicator,
-      { text = padding:rep(left_pad), highlight = curr_hl.buffer },
-      set_id(number_item, components.id.number),
-      spacing({ when = number_item }),
-      set_id(icon, components.id.icon),
-      spacing({ when = icon }),
-      set_id(group_item, components.id.groups),
-      spacing({ when = group_item }),
-      set_id(duplicate_prefix, components.id.duplicates),
-      set_id(name, components.id.name),
-      spacing({ when = true, highlight = curr_hl.buffer }),
-      set_id(diagnostic, components.id.diagnostics),
-      spacing({ when = has_text(diagnostic) }),
-      { text = padding:rep(right_pad), highlight = curr_hl.buffer },
-      suffix,
-      spacing(),
-      trailing and right or nil
-    )
+  -- The width function owns the frame's string table. A visible click
+  -- target shouldn't retain measurements of every off-screen filename.
+  ctx.width = strwidth
+  if standalone then
+    prepare(ctx)
+  else
+    frame.measured[element] = ctx
   end
-  if frame.options.compact and vis == visibility.SELECTED then
-    element.render_compact = function(name, width) return compact_element(ctx, number_item, diagnostic, name, width) end
+  if ctx.options.compact and vis == visibility.SELECTED then
+    element.render_compact = function(name, budget)
+      local diagnostic = ctx.label and diagnostics.component(ctx, ctx.label) or nil
+      return compact_element(ctx, ctx.number, diagnostic, name, budget)
+    end
   end
   return element
 end
@@ -488,8 +519,14 @@ end
 --- @param tab_indicators table[]
 --- @param tab_count integer
 --- @param active? bufferline.TabElement
+--- @param frame? bufferline.Frame
 --- @return BufferlineTablineData
-function M.tabline(items, tab_indicators, tab_count, active)
+function M.tabline(items, tab_indicators, tab_count, active, frame)
+  local function prepare_visible(item)
+    -- Group markers already supply their own component function.
+    local measured = frame and frame.measured[item]
+    if measured then prepare(measured) end
+  end
   local options = config.options
   local hl = config.highlights
   local right_align = { { highlight = hl.fill.hl_group, text = "%=" } }
@@ -524,6 +561,7 @@ function M.tabline(items, tab_indicators, tab_count, active)
       left_area, right_area, left_width, right_width = "", "", 0, 0
       width = vim.o.columns
     end
+    prepare_visible(active)
     local compact = active.render_compact(name, width)
     active.length = get_component_size(compact)
     segments, marker, visible_components = { compact }, { left_count = 0, right_count = 0 }, { active }
@@ -534,7 +572,7 @@ function M.tabline(items, tab_indicators, tab_count, active)
       right_count = 0,
       left_element_size = left_element_size,
       right_element_size = right_element_size,
-    })
+    }, prepare_visible)
   end
 
   if options.hover.enabled then

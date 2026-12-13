@@ -36,8 +36,9 @@ end
 ---@param after bufferline.Section
 ---@param width integer
 ---@param marker {left_count: integer, right_count: integer, left_element_size: integer, right_element_size: integer}
+---@param prepare? fun(item: bufferline.Component) Attach the renderer only to surviving entries.
 ---@return bufferline.Segment[][], table, bufferline.Component[]
-function M.clip(before, current, after, width, marker)
+function M.clip(before, current, after, width, marker, prepare)
   if width < current.length then return {}, marker, {} end
   local first, last = 1, #after.items
   local left, right = before.length, after.length
@@ -65,6 +66,7 @@ function M.clip(before, current, after, width, marker)
   vim.list_extend(visible, current.items)
   if last > 0 then vim.list_extend(visible, after.items, 1, last) end
   for index, item in ipairs(visible) do
+    if prepare then prepare(item) end
     segments[index] = item.component(visible[index + 1])
   end
   return segments, marker, visible

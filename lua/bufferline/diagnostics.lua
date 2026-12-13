@@ -157,13 +157,12 @@ function M.get(opts, buffers)
 end
 
 ---@param context bufferline.RenderContext
----@return bufferline.Segment?
-function M.component(context)
+---@return string? Empty text still carries severity to the filename.
+function M.label(context)
   local opts = context.options or config.options
   if is_disabled(opts.diagnostics) then return end
 
   local user_indicator = opts.diagnostics_indicator
-  local highlights = context.current_highlights
   local element = context.tab
   local diagnostics = element.diagnostics
   if not diagnostics or not diagnostics.count or diagnostics.count < 1 then return end
@@ -175,11 +174,23 @@ function M.component(context)
     indicator = user_indicator(diagnostics.count, diagnostics.level, diagnostics.errors, ctx) or ""
   end
 
+  if indicator == "" and opts.diagnostics_highlight_name == false then return end
+  return indicator
+end
+
+-- Layout needs only the formatted text. Build highlight extensions only
+-- for entries that fit, without running a user indicator a second time.
+---@param context bufferline.RenderContext
+---@param indicator? string
+---@return bufferline.Segment?
+function M.component(context, indicator)
+  if indicator == nil then indicator = M.label(context) end
+  if indicator == nil then return end
+  local opts = context.options or config.options
+  local highlights = context.current_highlights
+  local diagnostics = context.tab.diagnostics
   local diag_highlight = highlights[diagnostics.level .. "_diagnostic"] or highlights.diagnostic or ""
-  if opts.diagnostics_highlight_name == false then
-    if indicator == "" then return end
-    return { text = indicator, highlight = diag_highlight }
-  end
+  if opts.diagnostics_highlight_name == false then return { text = indicator, highlight = diag_highlight } end
   local highlight = highlights[diagnostics.level] or ""
   return {
     text = indicator,

@@ -120,4 +120,20 @@ describe("diagnostic redraw lifecycle", function()
     assert.equals(0, state.components[1].diagnostics.count)
     assert.is_nil(rawget(require("bufferline.diagnostic_cache").get(), id))
   end)
+
+  it("releases clipped rendering state while retaining navigation and picker data", function()
+    for _ = 1, 30 do
+      api.nvim_create_buf(true, false)
+    end
+    setup(true)
+    nvim_bufferline()
+    assert.is_true(#state.visible_components < #state.components)
+    for index, item in ipairs(state.components) do
+      assert.equals(index, item.jump_position)
+      if not vim.tbl_contains(state.visible_components, item) then assert.is_nil(rawget(item, "component")) end
+      assert.is_nil(rawget(item, "render_compact"))
+    end
+    line.go_to(30, true)
+    assert.equals(state.components[30].id, api.nvim_get_current_buf())
+  end)
 end)

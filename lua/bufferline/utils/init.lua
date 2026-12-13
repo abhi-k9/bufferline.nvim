@@ -229,10 +229,11 @@ end
 
 ---@param name string
 ---@param word_limit integer
+---@param measure? fun(name: string): integer Reuse a frame's cell measurement when available.
 ---@return string
-function M.truncate_name(name, word_limit)
+function M.truncate_name(name, word_limit, measure)
   if word_limit <= 0 then return "" end
-  if strwidth(name) <= word_limit then return name end
+  if (measure or strwidth)(name) <= word_limit then return name end
   local ellipsis = constants.ELLIPSIS
   local budget = word_limit - strwidth(ellipsis)
   if budget < 0 then return "." end
