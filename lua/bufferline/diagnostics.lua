@@ -25,6 +25,14 @@ local last_diagnostics_result = {}
 local coc_request_id = 0
 local coc_diagnostics = {}
 
+-- Session loaders can suppress DiagnosticChanged while replacing diagnostics
+-- on a surviving buffer. Drop the insert-mode snapshot as well as the index.
+function M.reset_native()
+  last_diagnostics_result.nvim_lsp = nil
+  local cache = package.loaded["bufferline.diagnostic_cache"]
+  if cache then cache.reset() end
+end
+
 function M.setup(provider)
   -- Pending CoC replies belong to the previous setup.
   coc_request_id = coc_request_id + 1
@@ -38,8 +46,7 @@ function M.setup(provider)
       callback = M.refresh_coc_diagnostics,
     })
   end
-  local cache = package.loaded["bufferline.diagnostic_cache"]
-  if cache then cache.reset() end
+  M.reset_native()
 end
 
 local function get_err_dict(errs)

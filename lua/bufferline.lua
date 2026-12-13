@@ -161,6 +161,16 @@ local function setup_autocommands(conf)
     end,
   })
   if not options or vim.tbl_isempty(options) then return end
+  if options.diagnostics == "nvim_lsp" and options.diagnostics_cache then
+    -- Cache invalidation must also run when manual order persistence is off.
+    api.nvim_create_autocmd("SessionLoadPost", {
+      group = BUFFERLINE_GROUP,
+      callback = function()
+        require("bufferline.diagnostics").reset_native()
+        ui.refresh()
+      end,
+    })
+  end
   if options.persist_buffer_sort then
     -- Clear the old order before the next session restores its globals.
     api.nvim_create_autocmd("SessionLoadPre", {
