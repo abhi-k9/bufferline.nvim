@@ -176,13 +176,22 @@ function M.close_with_pick() pick.choose_then(M.close) end
 
 function M.unpin_and_close(id) return M.close(id or get_current_element()) end
 
+-- A key sequence may enter a scoped tab and jump again before the UI
+-- gets a redraw. Use a live list only at that boundary.
+local function jump_order()
+  if config:is_bufferline() and state.rendered_tab ~= api.nvim_get_current_tabpage() then
+    return require("bufferline").get_elements({ refresh = true }).elements
+  end
+  return state.components
+end
+
 ---Jump by viewport position, or by full jump order when absolute is true.
 ---A missing position (including -1) selects the last entry in that list.
 ---@param num number|string
 ---@param absolute boolean?
 function M.go_to(num, absolute)
   num = type(num) == "string" and tonumber(num) or num
-  local list = absolute and state.components or state.visible_components
+  local list = absolute and jump_order() or state.visible_components
   local element = list[num]
   if num == -1 or not element then element = list[#list] end
 
@@ -267,9 +276,10 @@ function M.cycle(direction)
     if config:is_tabline() then return vim.cmd(direction > 0 and "tabnext" or "tabprevious") end
     return vim.cmd(direction > 0 and "bnext" or "bprevious")
   end
-  local index = M.get_current_element_index(state)
+  local items = jump_order()
+  local current = get_current_element()
+  local _, index = utils.find(function(item) return item.id == current end, items)
   if not index then return end
-  local items = state.components
   open_element(items[(index - 1 + direction) % #items + 1].id)
 end
 

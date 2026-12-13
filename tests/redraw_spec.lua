@@ -101,6 +101,34 @@ describe("listed buffers during redraw", function()
     end
   end)
 
+  it("does not rescan a visible line on each buffer addition", function()
+    api.nvim_create_buf(true, false)
+    line.setup({ options = { always_show_bufferline = false } })
+    local calls = 0
+    api.nvim_list_bufs = function()
+      calls = calls + 1
+      return list_bufs()
+    end
+    for _ = 1, 50 do
+      api.nvim_create_buf(true, false)
+    end
+    assert.equals(0, calls)
+  end)
+
+  it("jumps and cycles in the new scope before the first redraw", function()
+    line.setup({})
+    local old = api.nvim_get_current_buf()
+    nvim_bufferline()
+    vim.cmd.tabnew()
+    vim.bo[old].buflisted = false
+    local first = api.nvim_get_current_buf()
+    local second = api.nvim_create_buf(true, false)
+    line.go_to(2, true)
+    assert.equals(second, api.nvim_get_current_buf())
+    line.cycle(1)
+    assert.equals(first, api.nvim_get_current_buf())
+  end)
+
   it("skips unused tab metadata but keeps the tab close button", function()
     line.setup({})
     vim.fn.gettabinfo = function() error("queried metadata for invisible tab indicators") end

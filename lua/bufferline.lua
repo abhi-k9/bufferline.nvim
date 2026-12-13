@@ -97,6 +97,7 @@ local function bufferline(listed_buffers)
 
   state.set({
     __components = components,
+    rendered_tab = api.nvim_get_current_tabpage(),
     visible_components = tabline.visible_components,
     -- Hover positions are measured from the edges of the tabline.
     left_offset_size = tabline.left_offset_size,
@@ -176,7 +177,12 @@ local function setup_autocommands(conf)
     api.nvim_create_autocmd({ "BufAdd", "TabEnter" }, {
       pattern = "*",
       group = BUFFERLINE_GROUP,
-      callback = function() toggle_bufferline() end,
+      callback = function(event)
+        -- Scope can relist hundreds of buffers at once. Adding another
+        -- cannot hide a visible line. TabEnter still checks the final count.
+        if event.event == "BufAdd" and vim.o.showtabline == 2 then return end
+        toggle_bufferline()
+      end,
     })
   end
 

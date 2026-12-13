@@ -37,7 +37,7 @@ end
 
 ---@param func fun(id: number)
 function M.choose_then(func)
-  if state.is_picking then return end
+  if state.is_picking or vim.o.showtabline == 0 then return end
   local options = config.options
   local origin = vim.api.nvim_get_current_tabpage()
   state.is_picking = true

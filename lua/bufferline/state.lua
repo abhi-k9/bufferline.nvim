@@ -21,6 +21,7 @@ local state = {
 -- Manual buffer order is session state and survives switching display modes.
 function M.reset_render()
   state.components, state.__components, state.visible_components = {}, {}, {}
+  state.rendered_tab = nil
   state.visible_items = {}
   state.current_element_index, state.hovered = nil, nil
   state.left_offset_size, state.right_offset_size = 0, 0

@@ -249,6 +249,7 @@
 ---@field length integer
 
 ---@class bufferline.State
+---@field rendered_tab? integer
 ---@field components bufferline.Component[]? Focusable entries in jump order, before width clipping
 ---@field current_element_index number?
 ---@field is_picking boolean?
