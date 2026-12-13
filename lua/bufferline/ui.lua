@@ -182,20 +182,18 @@ local function get_separator(focused, style)
   return focused and chars[1] or chars[2]
 end
 
---- @return bufferline.Segment?
-local function get_close_icon(context)
+--- @return boolean
+local function show_close_icon(context)
   local options = context.options
-  if not options.show_buffer_close_icons then return end
+  if not options.show_buffer_close_icons then return false end
   if
     options.hover.enabled
     and context.visibility ~= visibility.SELECTED
     and vim.tbl_contains(options.hover.reveal, "close")
   then
-    if not state.hovered or state.hovered.id ~= context.tab.id then return end
+    return state.hovered ~= nil and state.hovered.id == context.tab.id
   end
-  local buffer_close_icon = options.buffer_close_icon
-  local close_button_hl = context.current_highlights.close_button
-  return { text = buffer_close_icon, highlight = close_button_hl }
+  return true
 end
 
 --- @param context bufferline.RenderContext
@@ -225,24 +223,17 @@ local function add_indicator(context)
   return { text = symbol, highlight = highlight }
 end
 
---- The suffix can be either the modified icon, space to replace the icon if
---- a user has turned them off or the close icon if the element is not currently modified
---- @param context bufferline.RenderContext
---- @return bufferline.Segment, boolean?
-local function add_suffix(context)
-  local element = context.tab
-  local hl = context.current_highlights
-  if not element.modified then
-    local close = get_close_icon(context)
-    if close then return close, true end
-  end
-  -- Reserve the modified glyph's cells when a hidden close button leaves
-  -- the suffix empty, so an edit doesn't shift the other labels.
-  local symbol = context.options.modified_icon
-  return {
-    text = element.modified and symbol or string.rep(padding, context.width(symbol)),
-    highlight = element.modified and hl.modified or nil,
-  }
+-- Every entry needs the suffix width. Only visible entries need a segment
+-- and click attributes. Capture the text and highlight at measurement time
+-- so later formatters cannot change the width of an earlier entry.
+---@param context bufferline.RenderContext
+---@return string, string?, boolean?
+local function measure_suffix(context)
+  local options, hl = context.options, context.current_highlights
+  if context.tab.modified then return options.modified_icon, hl.modified end
+  if show_close_icon(context) then return options.buffer_close_icon, hl.close_button, true end
+  -- Reserve the modified glyph's cells so an edit doesn't shift other labels.
+  return padding:rep(context.width(options.modified_icon))
 end
 
 --- Reserve both separators while measuring. A non-slanted final entry
@@ -420,10 +411,10 @@ local function prepare(ctx)
   local left, right = add_separators(ctx)
   local diagnostic = ctx.label and diagnostics.component(ctx, ctx.label) or nil
   local name = get_name(ctx)
+  local suffix = { text = ctx.suffix, highlight = ctx.suffix_highlight }
   element.component = function(next_item)
     local icon = ctx.key
     if not icon and ctx.options.show_buffer_icons then icon = get_icon(element, ctx.highlights, ctx.visibility) end
-    local suffix = ctx.suffix
     if ctx.clickable then M.make_clickable("handle_close", element.id, suffix) end
     local trailing = left or (next_item and not next_item:is_end())
     return assemble(
@@ -478,10 +469,10 @@ function M.element(current_state, element, frame)
   ctx.key = ctx.is_picking and element.letter and pick.component(ctx) or nil
   local icon_text = ctx.key and ctx.key.text or (ctx.options.show_buffer_icons and element.icon or "")
   ctx.number = numbers.component(ctx)
-  ctx.suffix, ctx.clickable = add_suffix(ctx)
+  ctx.suffix, ctx.suffix_highlight, ctx.clickable = measure_suffix(ctx)
   ctx.name = utils.truncate_name(element.name, get_max_length(ctx), width)
 
-  local name_size = width(ctx.name) + width(icon_text) + width(ctx.suffix.text) + 1
+  local name_size = width(ctx.name) + width(icon_text) + width(ctx.suffix) + 1
   if ctx.prefix then name_size = name_size + width(ctx.prefix.text) end
   ctx.left_pad, ctx.right_pad = padding_sizes(ctx, name_size)
   local length = name_size + ctx.left_pad + ctx.right_pad + decoration_width(frame, ctx) + 1

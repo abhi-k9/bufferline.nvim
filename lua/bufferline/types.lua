@@ -222,7 +222,8 @@
 ---@field key? bufferline.Segment
 ---@field group? bufferline.Segment
 ---@field prefix? bufferline.Segment
----@field suffix bufferline.Segment
+---@field suffix string
+---@field suffix_highlight? string
 ---@field clickable? boolean
 ---@field left_pad integer
 ---@field right_pad integer
