@@ -13,7 +13,12 @@ local api = vim.api
 function M.reset() paths = {} end
 
 local function path_parts(path)
-  if not paths[path] then paths[path] = vim.split(path, utils.path_sep) end
+  if not paths[path] then
+    -- Windows buffer names can mix the working directory's backslashes
+    -- with forward slashes from a plugin. On POSIX a backslash is literal.
+    local separator = utils.path_sep == "\\" and "[/\\]" or "/"
+    paths[path] = vim.split(path, separator)
+  end
   return paths[path]
 end
 

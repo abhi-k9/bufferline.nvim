@@ -39,7 +39,11 @@ local function check(stage, ids, depths, visibility, mode)
   for index, id in ipairs(ids) do
     local item = state.components[index]
     assert(item.id == id and item.jump_position == index, stage)
-    assert((item.prefix_count or 0) == depths[index], stage)
+    local depth = item.prefix_count or 0
+    assert(
+      depth == depths[index],
+      ("%s expected depth %d for %s, got %d"):format(stage, depths[index], item.path, depth)
+    )
     assert(rendered:find("[" .. index .. "]", 1, true), stage)
     vim.cmd.BufferLineGoToBuffer(tostring(index))
     assert(current() == id, stage)

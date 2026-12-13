@@ -115,6 +115,32 @@ describe("Duplicate Tests - ", function()
     end
   end)
 
+  it("recognizes both Windows separators and preserves literal POSIX backslashes", function()
+    config.setup({})
+    config.apply()
+    local utils = require("bufferline.utils")
+    local original = utils.path_sep
+    local ok, err = pcall(function()
+      utils.path_sep = "\\"
+      local files = {
+        { path = [[D:\work\a/src/init.lua]], name = "init.lua" },
+        { path = [[D:/work/b\src\init.lua]], name = "init.lua" },
+        { path = [[D:/work/c/src/init.lua]], name = "init.lua" },
+      }
+      duplicates.mark(files)
+      for i, dir in ipairs({ "a", "b", "c" }) do
+        assert.equals(3, files[i].prefix_count)
+        assert.equals(dir .. [[\src\]], duplicates.ancestor(files[i].path, 3))
+      end
+      duplicates.reset()
+      utils.path_sep = "/"
+      assert.equals([[a\src/]], duplicates.ancestor([[/work/a\src/init.lua]], 2))
+    end)
+    utils.path_sep = original
+    duplicates.reset()
+    assert(ok, err)
+  end)
+
   it("retains the deepest distinguishing prefix after a shallower match", function()
     config.setup({})
     config.apply()
