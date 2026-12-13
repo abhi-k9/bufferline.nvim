@@ -172,6 +172,43 @@ for _, item in ipairs(state.__components) do
   end
 end
 
+-- Optionally sample phase boundaries in a second pass. Avoid wrapping
+-- per-entry functions, which would add thousands of timer calls per frame.
+local function profile()
+  assert(scenario == "steady", "use profile with steady")
+  local phases, restore = {}, {}
+  local function observe(name, key)
+    local module = require("bufferline." .. name)
+    local original = module[key]
+    local times = {}
+    phases[key] = times
+    module[key] = function(...)
+      local start = vim.uv.hrtime()
+      local a, b, c = original(...)
+      times[#times + 1] = (vim.uv.hrtime() - start) / 1e6
+      return a, b, c
+    end
+    restore[#restore + 1] = function() module[key] = original end
+  end
+  observe("diagnostics", "get")
+  observe("buffers", "get_components")
+  observe("groups", "render")
+  observe("layout", "sections")
+  observe("layout", "clip")
+  observe("ui", "tabline")
+  for _ = 1, 25 do
+    assert(nvim_bufferline() == last)
+  end
+  for _, reset in ipairs(restore) do
+    reset()
+  end
+  for _, times in pairs(phases) do
+    assert(#times == 25)
+  end
+  return phases
+end
+local phases = arg[5] == "profile" and profile() or nil
+
 -- Instrument a separate, equivalent redraw. Wrappers and GC control never
 -- run inside a timed sample. Lua heap deltas exclude Neovim's C allocations.
 publish(30)
@@ -218,6 +255,7 @@ local retained = live - collectgarbage("count")
 io.write(
   vim.json.encode({
     mode = mode,
+    phases_ms = phases,
     scenario = scenario,
     buffers = size,
     owners = vim.tbl_count(owners),
