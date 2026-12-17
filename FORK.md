@@ -233,29 +233,61 @@ Test dependencies are Plenary `74b06c6c75e4eeb3108ec01852001636d85a932b` and
 Devicons `ec309a0eaff6ea967e58c275996155ab5c16938d`. The bootstrap does not
 replace existing checkouts at unexpected revisions; tests never download plugins.
 
-The optional UI runner requires test-only Python `msgpack` (available in the
-validation environment), the prepared config integration, scope.nvim
-`01cc3d5bb794e6d7afbb1b02a7e941ddf736d9ea`, and Catppuccin
-`edefef779ab08ce1a4a404713e3012b0d202bd35`. It does not install or load private config.
-Each UI process has a 45s deadline and isolated XDG directories:
+## Optional attached UI probe
+
+The [runner](tests/manual/run_ui.py) starts an embedded Neovim with a
+180-column UI and resizes it to 48 columns. Use Neovim 0.13.0 or later for
+the current host, Python 3 with `msgpack`, and the Devicons checkout from
+`bash scripts/bootstrap-tests.sh`. The standalone suite still supports 0.12.0.
+
+Use a trusted [nvim-config](https://github.com/abhi-k9/nvim-config) checkout.
+The probe executes its UI and session specs directly, skips the host init
+and private local configuration, and loads Bufferline from this checkout.
+Prepare [Scope](https://github.com/abhi-k9/scope.nvim) and
+[Catppuccin](https://github.com/catppuccin/nvim) at the revisions in that
+host's `lazy-lock.json`. The runner installs nothing and leaves the checkouts
+alone. From the fork root, verify the fixture revisions and run all phases.
 
 ```sh
+host=/path/to/nvim-config
+scope=/path/to/scope.nvim
+theme=/path/to/catppuccin
+output=$(mktemp -d)
+python3 - "$host" "$scope" "$theme" <<'PYTHON' &&
+import json, pathlib, subprocess, sys
+host, scope, theme = sys.argv[1:]
+lock = json.loads((pathlib.Path(host) / "lazy-lock.json").read_text())
+for key, path in (("scope.nvim", scope), ("catppuccin", theme)):
+    head = subprocess.check_output(["git", "-C", path, "rev-parse", "HEAD"], text=True).strip()
+    assert head == lock[key]["commit"], f"{key} checkout differs from the host lockfile"
+PYTHON
 python3 tests/manual/run_ui.py --nvim /path/to/nvim \
-  --config /path/to/nvim-config-integration --scope /path/to/scope.nvim \
-  --theme /path/to/catppuccin --output /tmp/bufferline-ui-results
+  --config "$host" --scope "$scope" --theme "$theme" --output "$output"
 ```
 
-### Limits
+Each phase gets a fresh process, HOME, XDG directories and a 45-second
+deadline. Only a synthetic project, including its native session files,
+is shared between processes. The runner prints a summary and writes one
+JSON file per phase with the captured screen. Temporary project paths in
+the results expire when the runner exits.
 
-Native Windows/macOS, terminal fonts/encodings, physical mouse/keyboard interaction,
-clipboard integration, terminal-buffer shutdown and complete Neo-tree/auto-session
-plugin startup are not newly verified here. The UI probe uses actual scope/theme/icon
-plugins and config callbacks, but models Neo-tree by its window/filetype boundary and
-sources native sessions through the config hooks. It does not bootstrap the full Lazy
-plugin set. CoC delegation is tested with its API stub, not a running CoC service.
-The probe checks the active filename and navigation at 48 columns with the
-companion config's compact mode enabled.
-Embedded UI checks do not establish manual visual acceptance in a real terminal.
+- `scoped` and `global` check visibility across tabs, splits, pin order,
+  keyboard navigation, diagnostic invalidation, modified text, reopening,
+  theme changes and repeated setup. For `--phases global` omit `--scope`.
+- The [menu probe](tests/manual/ui_menu.lua) installs the host's declared
+  normal-mode `<leader>bm` mapping and sends those keys. It then uses real
+  mouse input to select another buffer and right-click the original one.
+  Each menu must name the intended file and close with `q`. Keep the two
+  routes independent so an absent mapping cannot pass via a mouse callback.
+- `--phases save,restore` runs both processes in one invocation. The host's
+  session hooks save tab membership and restore pins and order. Switching
+  A → B → A checks for stale pins and an exact match on `hidden,[%]#pin.lua`.
+
+The full host run is opt-in. CI exercises the shortcut and menu checks
+with a [synthetic spec](tests/ui_probe_spec.lua). The attached probe models
+Neo-tree with a window and filetype and calls the session hooks around
+native sessions. Full plugin startup, physical input, terminal fonts,
+clipboard integration and running CoC services are outside its coverage.
 
 ## Upstream reconciliation
 

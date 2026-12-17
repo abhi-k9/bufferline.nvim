@@ -152,5 +152,12 @@ runs outside the timed interval. Preserve these checks when editing the fixture.
 Inspect mismatched hashes with the optional raw-output argument to
 `redraw_bench.lua` and explain any intentional layout or click-region change.
 
-The maintenance notes cover the upstream base, session format, and how to run
-the optional attached-UI integration probe. [Fork notes](FORK.md)
+## Check host integration separately
+
+The standalone suite, diagnostic benchmarks and redraw fixtures need no
+nvim-config checkout. Run `bash scripts/test.sh tests/ui_probe_spec.lua`
+to exercise menu dispatch with a synthetic mapping. The [attached UI
+probe](FORK.md#optional-attached-ui-probe) additionally exercises the
+host's actual keyboard and mouse callbacks, Scope and native session
+restoration. Keep host settings, plugin specs and Python dependencies
+confined to that opt-in runner.
