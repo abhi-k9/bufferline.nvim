@@ -1,21 +1,26 @@
 #!/usr/bin/env python3
 """Opt-in integration probe with an attached Neovim UI and a 45s phase deadline.
 
-Requires the test-only msgpack package and separately installed config, scope and
-Catppuccin checkouts. Never loads private local configuration or installs plugins.
+Requires Python msgpack, bootstrapped Devicons, a trusted host checkout
+and Catppuccin. Only scoped and session phases need Scope. No plugin installs
+or private local configuration are involved.
 """
 import argparse
 import json
 import os
 from pathlib import Path
 import queue
+import shutil
 import signal
 import subprocess
 import tempfile
 import threading
 import time
 
-import msgpack
+try:
+    import msgpack
+except ImportError:
+    raise SystemExit('The optional attached UI probe requires Python msgpack')
 
 ROOT = Path(__file__).resolve().parents[2]
 
@@ -62,26 +67,38 @@ def run_phase(nvim, phase, env, cwd):
             nonlocal serial
             serial += 1
             process.stdin.write(msgpack.packb([0, serial, method, args]))
-            reply = replies.get(timeout=max(0.01, deadline - time.monotonic()))
+            try:
+                reply = replies.get(timeout=max(0.01, deadline - time.monotonic()))
+            except queue.Empty:
+                raise TimeoutError(f'{phase}: no reply to {method} within the 45s deadline') from None
             if isinstance(reply, Exception):
                 raise reply
             if reply[1] != serial or reply[2] is not None:
-                raise RuntimeError(str(reply))
+                raise RuntimeError(f'{phase}: {method} failed: {reply[2] or reply}')
             return reply[3]
+
+        def click(button, column, condition, *args):
+            # Mouse input is queued. Wait for the selection or float before
+            # asking Lua to inspect it, even on a busy CI runner.
+            for action in ('press', 'release'):
+                rpc('nvim_input_mouse', [button, action, '', 0, 0, column])
+            until = min(deadline, time.monotonic() + 3)
+            while time.monotonic() < until:
+                if rpc('nvim_exec_lua', [condition, list(args)]):
+                    return
+                time.sleep(0.02)
+            raise TimeoutError(f'{phase}: {button} click at column {column} had no effect')
 
         try:
             rpc('nvim_ui_attach', [180, 60, {'ext_linegrid': True}])
             result = rpc('nvim_exec_lua', [
-                'local path, phase = ...; arg = {phase}; return dofile(path)',
+                'local path, phase = ...; return assert(loadfile(path))(phase)',
                 [str(ROOT / 'tests/manual/ui_probe.lua'), phase],
             ])
             if result.get('mouse_probe'):
-                rpc('nvim_input_mouse', ['right', 'press', '', 0, 0, result['column']])
-                # Let Neovim's normal input loop dispatch the queued mouse event.
-                for _ in range(20):
-                    time.sleep(0.02)
-                    if rpc('nvim_exec_lua', ['return vim.api.nvim_win_get_config(0).relative == "editor"', []]):
-                        break
+                click('left', result['column'], 'return vim.api.nvim_get_current_buf() == ...', result['target'])
+                column = rpc('nvim_exec_lua', ['return bufferline_right_click_column()', []])
+                click('right', column, 'return vim.api.nvim_win_get_config(0).relative == "editor"')
                 rpc('nvim_ui_try_resize', [48, 20])
                 result = rpc('nvim_exec_lua', ['return finish_bufferline_ui_probe()', []])
             result['screen'] = [''.join(row).rstrip() for row in grids.get(1, [])]
@@ -100,34 +117,75 @@ def run_phase(nvim, phase, env, cwd):
                 print(stderr)
 
 
+def phase_environment(home, project, args, icons, phase):
+    # Each editor gets a fresh profile, even when it restores the session
+    # files from the previous process. Keep temporary sockets here as well.
+    home.mkdir(mode=0o700)
+    env = os.environ.copy()
+    for key in ('NVIM', 'VIM', 'VIMRUNTIME', 'VIMINIT', 'EXINIT', 'LUA_PATH', 'LUA_CPATH', 'BUFFERLINE_SCOPE'):
+        env.pop(key, None)
+    env.update(
+        HOME=str(home), USERPROFILE=str(home), NVIM_APPNAME='nvim',
+        NVIM_LOG_FILE=str(home / 'nvim.log'), BUFFERLINE_ROOT=str(ROOT),
+        BUFFERLINE_CONFIG_ROOT=str(args.config.resolve()),
+        BUFFERLINE_THEME=str(args.theme.resolve()), BUFFERLINE_ICONS=str(icons),
+        BUFFERLINE_PROBE_DIR=str(project),
+    )
+    if phase != 'global':
+        env['BUFFERLINE_SCOPE'] = str(args.scope.resolve())
+    for key in ('XDG_CONFIG_HOME', 'XDG_DATA_HOME', 'XDG_STATE_HOME', 'XDG_CACHE_HOME',
+                'XDG_RUNTIME_DIR', 'TMPDIR'):
+        path = home / key
+        path.mkdir(mode=0o700)
+        env[key] = str(path)
+    env['TMP'] = env['TEMP'] = env['TMPDIR']
+    return env
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--nvim', required=True)
     parser.add_argument('--config', type=Path, required=True)
-    parser.add_argument('--scope', type=Path, required=True)
+    parser.add_argument('--scope', type=Path, help='Scope checkout, optional for --phases global')
     parser.add_argument('--theme', type=Path, required=True)
     parser.add_argument('--output', type=Path, required=True)
-    parser.add_argument('--phases', default='scoped,global,save,restore')
+    parser.add_argument('--phases', default='scoped,global,save,restore',
+                        help='comma-separated phases (default: %(default)s), save must precede restore')
     args = parser.parse_args()
+    nvim = shutil.which(args.nvim)
+    if not nvim:
+        parser.error(f'Neovim executable not found: {args.nvim}')
+    nvim = str(Path(nvim).resolve())
+    phases = [phase.strip() for phase in args.phases.split(',')]
+    if not set(phases) <= {'scoped', 'global', 'save', 'restore'}:
+        parser.error('expected comma-separated phases from scoped,global,save,restore')
+    if 'restore' in phases and 'save' not in phases[:phases.index('restore')]:
+        parser.error('restore requires save earlier in the same run')
+    icons = ROOT / '.tests/site/pack/deps/start/nvim-web-devicons'
+    fixtures = [args.config / 'lua/plugins/ui.lua', args.theme / 'lua/catppuccin', icons]
+    if set(phases) - {'global'}:
+        if not args.scope:
+            parser.error('--scope is required for scoped, save and restore')
+        fixtures.append(args.scope / 'lua/scope')
+    if {'save', 'restore'}.intersection(phases):
+        fixtures.append(args.config / 'lua/plugins/session.lua')
+    for path in fixtures:
+        if not path.exists():
+            hint = ' (run bash scripts/bootstrap-tests.sh)' if path == icons else ''
+            parser.error(f'missing fixture: {path}{hint}')
     args.output.mkdir(parents=True, exist_ok=True)
-    env = os.environ.copy()
-    env.pop('NVIM', None)
-    env['NVIM_APPNAME'] = 'nvim'
-    env.update(BUFFERLINE_ROOT=str(ROOT), BUFFERLINE_CONFIG_ROOT=str(args.config.resolve()),
-               BUFFERLINE_SCOPE=str(args.scope.resolve()), BUFFERLINE_THEME=str(args.theme.resolve()),
-               BUFFERLINE_ICONS=str(ROOT / '.tests/site/pack/deps/start/nvim-web-devicons'))
     with tempfile.TemporaryDirectory(prefix='bufferline-ui-') as directory:
-        root = Path(directory)
-        env['BUFFERLINE_PROBE_DIR'] = directory
-        env['NVIM_LOG_FILE'] = str(root / 'nvim.log')
-        for kind in ('CONFIG', 'DATA', 'STATE', 'CACHE'):
-            path = root / kind
-            path.mkdir()
-            env['XDG_' + kind + '_HOME'] = str(path)
-        # Save and restore each launch a fresh editor but share the session file.
-        for phase in args.phases.split(','):
-            result = run_phase(args.nvim, phase, env, args.config)
-            (args.output / (phase + '.json')).write_text(json.dumps(result, ensure_ascii=False, indent=2))
+        root = Path(directory).resolve()
+        # Only the synthetic files and session scripts need to survive a
+        # restart. Never use a plugin or the host checkout as Neovim's cwd.
+        project = root / 'project'
+        project.mkdir()
+        for index, phase in enumerate(phases):
+            home = root / f'{index}-{phase}'
+            env = phase_environment(home, project, args, icons, phase)
+            result = run_phase(nvim, phase, env, project)
+            (args.output / (phase + '.json')).write_text(
+                json.dumps(result, ensure_ascii=False, indent=2), encoding='utf-8')
             print(json.dumps({k: v for k, v in result.items() if k != 'screen'}), flush=True)
 
 
