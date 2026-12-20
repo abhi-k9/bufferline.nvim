@@ -45,10 +45,7 @@ end
 --- Replace only pin memberships, using literal names of existing buffers.
 function M.restore(memberships)
   local names = saved_pins(vim.g[PINNED_KEY])
-  local by_name = {}
-  for _, id in ipairs(api.nvim_list_bufs()) do
-    by_name[api.nvim_buf_get_name(id)] = id
-  end
+  local by_name = utils.buffers_by_name()
   for id, group in pairs(memberships) do
     if group == M.id then memberships[id] = nil end
   end

@@ -7,23 +7,16 @@ local M = {}
 
 local fn = vim.fn
 
-local severity_name = utils.tbl_add_reverse_lookup({
-  [1] = "error",
-  [2] = "warning",
-  [3] = "info",
-  [4] = "hint",
-  [5] = "other",
-})
-
-setmetatable(severity_name, {
-  __index = function() return "other" end,
-})
+local severity_name = utils.tbl_add_reverse_lookup(require("bufferline.constants").diagnostic_levels)
+local mt = {
+  __index = function() return { count = 0 } end,
+}
 
 -- Insert mode can freeze the last published summary. Keep one per provider so
 -- a switch between Neovim and CoC cannot reuse the other source's counts.
 local last_diagnostics_result = {}
 local coc_request_id = 0
-local coc_diagnostics = {}
+local coc_diagnostics = setmetatable({}, mt)
 
 -- Session loaders can suppress DiagnosticChanged while replacing diagnostics
 -- on a surviving buffer. Drop the insert-mode snapshot as well as the index.
@@ -37,7 +30,7 @@ function M.setup(provider)
   -- Pending CoC replies belong to the previous setup.
   coc_request_id = coc_request_id + 1
   last_diagnostics_result = {}
-  coc_diagnostics = {}
+  coc_diagnostics = setmetatable({}, mt)
   local group = vim.api.nvim_create_augroup("BufferlineCoC", { clear = true })
   if provider == "coc" then
     vim.api.nvim_create_autocmd("User", {
@@ -49,31 +42,6 @@ function M.setup(provider)
   M.reset_native()
 end
 
-local function get_err_dict(errs)
-  local ds = {}
-  local max = #severity_name
-  for _, err in ipairs(errs) do
-    if err then
-      -- calculate max severity
-      local sev_num = err.severity
-      local sev_level = severity_name[sev_num]
-      if sev_num < max then max = sev_num end
-      -- increment diagnostics dict
-      if ds[sev_level] then
-        ds[sev_level] = ds[sev_level] + 1
-      else
-        ds[sev_level] = 1
-      end
-    end
-  end
-  local max_severity = severity_name[max]
-  return { level = max_severity, errors = ds }
-end
-
-local mt = {
-  __index = function(_, _) return { count = 0, level = nil } end,
-}
-
 local function is_disabled(diagnostics)
   if diagnostics == "coc" then return vim.g.coc_service_initialized ~= 1 end
   return diagnostics ~= "nvim_lsp"
@@ -84,6 +52,35 @@ local function is_insert() -- insert or replace
   return mode == "i" or mode == "ic" or mode == "ix" or mode == "R" or mode == "Rc" or mode == "Rx"
 end
 
+-- A CoC reply is a complete snapshot. Aggregate once at publication so a
+-- redraw never walks the diagnostic list or mutates a frozen insert snapshot.
+local function summarize_coc(records)
+  local result = setmetatable({}, mt)
+  if type(records) ~= "table" or #records == 0 then return result end
+  local names = utils.buffers_by_name()
+  for _, record in ipairs(records) do
+    local file = type(record) == "table" and record.file
+    if type(file) == "string" and file ~= "" and not file:find("%z") and type(record.level) == "number" then
+      -- CoC can also return relative paths. Resolve each distinct spelling once.
+      if names[file] == nil then names[file] = names[fn.fnamemodify(file, ":p")] or false end
+      local buf = names[file]
+      if buf then
+        local summary = rawget(result, buf)
+        local level = severity_name[record.level] or "other"
+        if not summary then
+          summary = { count = 0, errors = {}, level = level }
+          result[buf] = summary
+        elseif severity_name[level] < severity_name[summary.level] then
+          summary.level = level
+        end
+        summary.count = summary.count + 1
+        summary.errors[level] = (summary.errors[level] or 0) + 1
+      end
+    end
+  end
+  return result
+end
+
 -- Only the latest request in the current setup may publish a reply. An older
 -- reply can arrive after a newer one has already cleared the errors.
 function M.refresh_coc_diagnostics()
@@ -91,17 +88,7 @@ function M.refresh_coc_diagnostics()
   local id = coc_request_id
   pcall(fn.CocActionAsync, "diagnosticList", function(err, response)
     if id ~= coc_request_id or err ~= vim.NIL then return end
-    local result, by_name = {}, {}
-    for _, diagnostic in ipairs(type(response) == "table" and response or {}) do
-      local name = diagnostic.file
-      local bufnr = by_name[name] or fn.bufnr(name)
-      by_name[name] = bufnr
-      if bufnr ~= -1 then
-        result[bufnr] = result[bufnr] or {}
-        table.insert(result[bufnr], { severity = diagnostic.level })
-      end
-    end
-    coc_diagnostics = result
+    coc_diagnostics = summarize_coc(response)
     ui.refresh()
   end)
 end
@@ -143,17 +130,8 @@ function M.get(opts, buffers)
     last_diagnostics_result.nvim_lsp = result
     return result
   end
-  local result = {}
-  for buf_num, items in pairs(coc_diagnostics) do
-    local d = get_err_dict(items)
-    result[buf_num] = {
-      count = #items,
-      level = d.level,
-      errors = d.errors,
-    }
-  end
-  last_diagnostics_result[opts.diagnostics] = result
-  return setmetatable(result, mt)
+  last_diagnostics_result.coc = coc_diagnostics
+  return coc_diagnostics
 end
 
 ---@param context bufferline.RenderContext

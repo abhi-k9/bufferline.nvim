@@ -133,6 +133,18 @@ function M.notify(msg, level, opts)
   vim.schedule(function() vim.notify(msg, level, nopts) end)
 end
 
+--- Index literal names, including unlisted buffers awaiting session restore.
+--- A pattern lookup can resolve a missing path such as a[x] to an unrelated ax.
+---@return table<string, integer>
+function M.buffers_by_name()
+  local names = {}
+  for _, id in ipairs(api.nvim_list_bufs()) do
+    local name = api.nvim_buf_get_name(id)
+    if name ~= "" then names[name] = id end
+  end
+  return names
+end
+
 --- Resolve saved filenames to this process's buffer IDs, including unlisted
 --- buffers. Keep the saved names intact for a later staged session restore.
 ---@return number[]?
@@ -145,11 +157,7 @@ function M.restore_positions()
     if type(path) ~= "string" or path:find("%z") then return nil end
   end
 
-  local by_name, ids = {}, {}
-  for _, id in ipairs(api.nvim_list_bufs()) do
-    local name = api.nvim_buf_get_name(id)
-    if name ~= "" then by_name[name] = id end
-  end
+  local by_name, ids = M.buffers_by_name(), {}
   for _, path in ipairs(paths) do
     if by_name[path] then
       table.insert(ids, by_name[path])

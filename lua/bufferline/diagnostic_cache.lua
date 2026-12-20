@@ -3,7 +3,7 @@
 -- total without reading all its diagnostics again.
 local M = {}
 local attachment
-local levels = { "error", "warning", "info", "hint", "other" }
+local levels = require("bufferline.constants").diagnostic_levels
 local missing = {
   __index = function() return { count = 0 } end,
 }
@@ -70,6 +70,7 @@ local function workspace_counts(buffers)
   for _, count in pairs(vim.diagnostic.count()) do
     total = total + count
   end
+  if total == 0 then return {} end
   if total >= 4096 then
     local counts = count_pairs(buffers or vim.api.nvim_list_bufs(), total)
     if counts then return counts end

@@ -197,10 +197,12 @@ describe("cached Bufferline diagnostic counts", function()
   end)
 
   it("receives new diagnostics after initially caching an empty workspace", function()
+    assert.equals(0, diagnostics.get({ diagnostics = "nvim_lsp" })[buffers[1]].count)
     assert.equals(0, diagnostics.get(options)[buffers[1]].count)
+    assert.same({}, reads)
     publish(namespaces[1], buffers[1], { 2 })
     assert.equals(1, diagnostics.get(options)[buffers[1]].count)
-    assert.same({ false, buffers[1] }, reads)
+    assert.same({ buffers[1] }, reads)
   end)
 
   it("does no diagnostic work when indicators are disabled", function()

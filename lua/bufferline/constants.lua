@@ -35,6 +35,8 @@ M.visibility = {
   NONE = 1,
 }
 
+M.diagnostic_levels = { "error", "warning", "info", "hint", "other" }
+
 M.FOLDER_ICON = ""
 
 M.ELLIPSIS = "…"

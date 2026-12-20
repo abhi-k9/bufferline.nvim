@@ -30,6 +30,27 @@ describe("CoC diagnostic request ordering", function()
     line.setup({})
   end)
 
+  it("matches literal names and skips malformed records without losing valid diagnostics", function()
+    vim.api.nvim_buf_set_name(buf, "ax.lua")
+    request()(vim.NIL, {
+      { file = vim.fn.fnamemodify("a[x].lua", ":p"), level = 1 },
+      { file = "ax.lua" },
+      { level = 1 },
+      vim.NIL,
+      { file = "ax.lua", level = 3 },
+      { file = "ax.lua", level = 2 },
+      { file = "ax.lua", level = 2 },
+    })
+    local snapshot = diagnostics.get(opts)
+    assert.same({ count = 3, errors = { warning = 2, info = 1 }, level = "warning" }, snapshot[buf])
+    assert.equals(snapshot, diagnostics.get(opts))
+
+    vim.api.nvim_buf_set_name(buf, "a[x].lua")
+    request()(vim.NIL, { { file = "a[x].lua", level = 4 } })
+    assert.equals("hint", diagnostics.get(opts)[buf].level)
+    assert.equals(3, snapshot[buf].count)
+  end)
+
   it("ignores an older error response after a newer clear", function()
     local older, newer = request(), request()
     newer(vim.NIL, {})
