@@ -1,56 +1,39 @@
-name: Bug Report
-description: File a bug report
-title: "[Bug]: "
-labels: [bug, triage]
+name: Bug report
+description: Report a reproducible problem in the fork
+title: "[Bug] "
+labels: [bug]
 body:
-  - type: checkboxes
-    attributes:
-      label: Is there an existing issue for this?
-      description: Please search to see if an issue already exists for the bug you encountered.
-      options:
-        - label: I have searched the existing issues
-          required: true
   - type: markdown
     attributes:
       value: |
-        Please make sure you have read *both* the README *and* help text before opening an issue.
-        Highlight groups are documented in the help docs.
-  - type: textarea
-    id: what-happened
+        Search existing issues first. Use synthetic filenames and remove personal
+        paths, credentials and project data. Please keep session files private.
+  - type: input
+    id: versions
     attributes:
-      label: What happened?
-      placeholder: Please describe the bug you are experiencing?
-      value: "The issue is that..."
-    validations:
-      required: true
-  - type: textarea
-    id: what-expected
-    attributes:
-      label: What did you expect to happen?
-      description: Expected behaviour
-      value: "Expected behaviour"
+      label: Environment
+      description: Include the Bufferline commit, Neovim version, OS and terminal or GUI.
     validations:
       required: true
   - type: textarea
     id: config
     attributes:
-      label: Config
-      description: The configuration you use with bufferline that causes this issue
-      placeholder: Please add your bufferline configuration
+      label: Minimal configuration
+      description: Include only the setup and optional plugins required to reproduce it.
+      render: lua
     validations:
       required: true
   - type: textarea
-    id: additional-information
+    id: steps
     attributes:
-      label: Additional Information
-      placeholder: Add in any relevant additional information
-      value: "..."
+      label: Steps to reproduce
+      description: Start from a fresh editor and list the commands or actions in order.
     validations:
-      required: false
-  - type: input
-    id: commit
+      required: true
+  - type: textarea
+    id: result
     attributes:
-      label: commit
-      description: what commit triggered this issue?
+      label: Expected and actual behavior
+      description: Include relevant error messages and the last working revision if known.
     validations:
-      required: false
+      required: true

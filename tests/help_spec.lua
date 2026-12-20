@@ -18,6 +18,21 @@ describe("user help examples", function()
     end
   end)
 
+  it("documents each registered command and resolves the README help topics", function()
+    line.setup({})
+    local registered = vim.api.nvim_get_commands({})
+    for name in pairs(registered) do
+      if name:match("^BufferLine") then assert(help:find("*:" .. name .. "*", 1, true), name) end
+    end
+    for name in help:gmatch("%*:(BufferLine%w+)%*") do
+      assert(registered[name], name)
+    end
+    local readme = table.concat(vim.fn.readfile("README.md"), "\n")
+    for topic in readme:gmatch(":help (bufferline[%w%-]+)") do
+      assert(help:find("*" .. topic .. "*", 1, true), topic)
+    end
+  end)
+
   it("lists the effective buffer-mode defaults", function()
     line.setup({})
     local expected = vim.deepcopy(config.options)

@@ -12,10 +12,10 @@ cd bufferline.nvim
 nvim --clean -n -i NONE \
   --cmd 'lua vim.opt.runtimepath:prepend(vim.fn.getcwd())' \
   -c 'lua require("bufferline").setup({ options = { show_buffer_icons = false, numbers = function(n) return tostring(n.jump_position) end } })' \
-  README.md FORK.md
+  README.md CONTRIBUTING.md
 ```
 
-Type `:next` to visit `FORK.md`, then `:BufferLineTogglePin`. The pinned file
+Type `:next` to visit `CONTRIBUTING.md`, then `:BufferLineTogglePin`. The pinned file
 moves to the first position and gets the label `1`. Use `:BufferLineGoToBuffer 2`
 to return to `README.md`. This exercise works with just the checkout.
 
@@ -72,6 +72,9 @@ specific to one entry belong on its segments.
   to the unfiltered total before enablement is applied. Otherwise the full
   record scan supplies missing pairs. Enablement can change without an
   event, so even the opt-in cache checks each occupied pair on every read.
+  CoC publishes a complete list asynchronously. [Its adapter](lua/bufferline/diagnostics.lua)
+  summarizes the latest reply once and ignores stale replies. Test it
+  without a running CoC service in the [request tests](tests/coc_request_order_spec.lua).
 - [Segments](lua/bufferline/segments.lua) applies highlight extensions and
   click regions. Mark literal text with `attr.escape = true`. Escaping a
   percent sign before measuring it would count an extra cell.
@@ -91,9 +94,11 @@ specific to one entry belong on its segments.
 ## Run the checks
 
 From the checkout root, use Bash and GNU `timeout` (part of coreutils) for
-the test scripts. The bootstrap downloads two pinned plugins into `.tests/`.
-After that the test runner works offline. Set `NVIM_BIN` to an executable path
-to test with a specific Neovim build.
+the test scripts. The bootstrap stages two pinned plugins under `.tests/`
+and verifies their revisions. You can retry interrupted downloads. If an
+existing checkout has a different revision, inspect local changes before
+moving it aside. After bootstrap the test runner works offline. Set
+`NVIM_BIN` to an executable path to select a specific Neovim build.
 
 ```sh
 bash scripts/bootstrap-tests.sh
@@ -135,14 +140,18 @@ Run the following workloads with the same checkout argument on each revision.
 Each sample includes an operation and the resulting tabline expression.
 The last two commands need an existing scope.nvim checkout and the Pyright
 language server respectively. The test starts two clients for a synthetic
-Python buffer. Use a disposable working directory.
+Python buffer. Run these commands from a disposable directory.
 
 ```sh
+checkout=$PWD
+scratch=$(mktemp -d)
+cd "$scratch" || exit 1
 for scenario in switch tabs groups resize colors live cached; do
-  nvim --headless -u NONE -i NONE -l tests/manual/workload_bench.lua . "$scenario"
+  nvim --headless -u NONE -i NONE -l "$checkout/tests/manual/workload_bench.lua" "$checkout" "$scenario"
 done
-nvim --headless -u NONE -i NONE -l tests/manual/workload_bench.lua . scope /path/to/scope.nvim
-nvim --headless -u NONE -i NONE -l tests/manual/workload_bench.lua . lsp /path/to/pyright-langserver
+nvim --headless -u NONE -i NONE -l "$checkout/tests/manual/workload_bench.lua" "$checkout" scope /path/to/scope.nvim
+nvim --headless -u NONE -i NONE -l "$checkout/tests/manual/workload_bench.lua" "$checkout" lsp /path/to/pyright-langserver
+cd "$checkout" || exit 1
 ```
 
 The diagnostic cases construct independent objects for every buffer and
@@ -155,9 +164,59 @@ Inspect mismatched hashes with the optional raw-output argument to
 ## Check host integration separately
 
 The standalone suite, diagnostic benchmarks and redraw fixtures need no
-nvim-config checkout. Run `bash scripts/test.sh tests/ui_probe_spec.lua`
-to exercise menu dispatch with a synthetic mapping. The [attached UI
-probe](FORK.md#optional-attached-ui-probe) additionally exercises the
-host's actual keyboard and mouse callbacks, Scope and native session
-restoration. Keep host settings, plugin specs and Python dependencies
-confined to that opt-in runner.
+host configuration. Run `bash scripts/test.sh tests/ui_probe_spec.lua` to
+check menu dispatch with a synthetic mapping.
+
+The [runner](tests/manual/run_ui.py) starts an embedded Neovim with a
+180-column UI and resizes it to 48 columns. Use Neovim 0.13.0 or later for
+the current host, Python 3 with `msgpack`, and the Devicons checkout from
+`bash scripts/bootstrap-tests.sh`. The standalone suite still supports 0.12.0.
+
+Use a trusted [nvim-config](https://github.com/abhi-k9/nvim-config) checkout.
+The probe executes its UI and session specs directly, skips the host init
+and private local configuration, and loads Bufferline from this checkout.
+Prepare [Scope](https://github.com/abhi-k9/scope.nvim) and
+[Catppuccin](https://github.com/catppuccin/nvim) at the revisions in that
+host's `lazy-lock.json`. The runner installs nothing and leaves the checkouts
+alone. From the fork root, verify the fixture revisions and run all phases.
+
+```sh
+host=/path/to/nvim-config
+scope=/path/to/scope.nvim
+theme=/path/to/catppuccin
+output=$(mktemp -d)
+python3 - "$host" "$scope" "$theme" <<'PYTHON' &&
+import json, pathlib, subprocess, sys
+host, scope, theme = sys.argv[1:]
+lock = json.loads((pathlib.Path(host) / "lazy-lock.json").read_text())
+for key, path in (("scope.nvim", scope), ("catppuccin", theme)):
+    head = subprocess.check_output(["git", "-C", path, "rev-parse", "HEAD"], text=True).strip()
+    assert head == lock[key]["commit"], f"{key} checkout differs from the host lockfile"
+PYTHON
+python3 tests/manual/run_ui.py --nvim /path/to/nvim \
+  --config "$host" --scope "$scope" --theme "$theme" --output "$output"
+```
+
+Each phase gets a fresh process, HOME, XDG directories and a 45-second
+deadline. The child inherits only system and locale settings. Processes
+share a synthetic project and its native session files. The runner prints a
+summary and writes one JSON file per phase with a screen capture. The
+temporary paths expire on exit. Redact local paths before sharing results.
+
+- `scoped` and `global` check visibility across tabs, splits, pin order,
+  keyboard navigation, diagnostic invalidation, modified text, reopening,
+  theme changes and repeated setup. For `--phases global` omit `--scope`.
+- The [menu probe](tests/manual/ui_menu.lua) installs the host's declared
+  normal-mode `<leader>bm` mapping and sends those keys. It then uses real
+  mouse input to select another buffer and right-click the original one.
+  Each menu must name the intended file and close with `q`. Keep the two
+  routes independent so an absent mapping cannot pass via a mouse callback.
+- `--phases save,restore` runs both processes in one invocation. The host's
+  session hooks save tab membership and restore pins and order. Switching
+  A → B → A checks for stale pins and an exact match on `hidden,[%]#pin.lua`.
+
+The full host run is opt-in. CI exercises the shortcut and menu checks
+with a [synthetic spec](tests/ui_probe_spec.lua). The attached probe models
+Neo-tree with a window and filetype and calls the session hooks around
+native sessions. Full plugin startup, physical input, terminal fonts,
+clipboard integration and running CoC services are outside its coverage.

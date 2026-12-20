@@ -1,8 +1,8 @@
 *bufferline.nvim*   For Neovim 0.12+ (including 0.13)
 
-A snazzy bufferline for neovim written in lua
+Buffer and tabpage navigation for Neovim
 
-Author: Akin Sowemimo
+Original author: Akin Sowemimo
 
 ==============================================================================
 CONTENTS                                      *bufferline*
@@ -20,30 +20,29 @@ Numbers................................: |bufferline-numbers|
 LSP Diagnostics........................: |bufferline-diagnostics|
 Groups.................................: |bufferline-groups|
 Pinning and sessions...................: |bufferline-pinning|
+Regular tab sizes......................: |bufferline-regular-tabs|
 Compact mode...........................: |bufferline-compact|
 Sorting................................: |bufferline-sorting|
 Filtering..............................: |bufferline-filtering|
 Commands...............................: |bufferline-commands|
 Custom functions.......................: |bufferline-functions|
+Sidebar offsets........................: |bufferline-offset|
 Pick...................................: |bufferline-pick|
 Mappings...............................: |bufferline-mappings|
 Highlights.............................: |bufferline-highlights|
 Mouse actions..........................: |bufferline-mouse-actions|
 Custom areas...........................: |bufferline-custom-areas|
 Working with Elements..................: |bufferline-working-with-elements|
+Colorscheme development................: |bufferline-colorscheme-development|
 Issues.................................: |bufferline-issues|
 
 
 ==============================================================================
 INTRODUCTION				        *bufferline-introduction*
 
-A _snazzy_ 💅 buffer line (tab integration) for Neovim built
-using `lua`.
-
-This plugin shamelessly attempts to emulate the aesthetics of GUI text
-editors/Doom Emacs. It was inspired by a screenshot of DOOM Emacs using
-centaur tabs (https://github.com/ema2159/centaur-tabs). I don't intend to copy
-all of it's functionality though.
+Bufferline shows listed buffers in Neovim's tabline. You can also show one
+entry per tabpage, group related files, or jump by name or position.
+This fork of akinsho/bufferline.nvim supports Neovim 0.12.0 and newer.
 
 ==============================================================================
 USAGE						        *bufferline-usage*
@@ -191,9 +190,9 @@ STYLING                                                  *bufferline-styling*
 You can change the appearance of the bufferline separators by setting the
 `separator_style`. The available options are:
 * `slant` - Use slanted/triangular separators
-* `padded_slant` - Same as `slant` but with extra padding which some terminals require.
+* `padded_slant` - Add padding around slanted separators.
 * `slope` - Use slanted/triangular separators but sloped to the right
-* `padded_slope` - Same as `slope` but with extra padding which some terminals require.
+* `padded_slope` - Add padding around sloped separators.
 * `thick` - Increase the thickness of the separator characters
 * `thin` - (default) Use thin separator characters
 A two-item list such as `{"|", ":"}` supplies a separator for current or
@@ -222,7 +221,7 @@ The available options are
  - `minimal`
 
 ==============================================================================
-TABPAGES                                                          *bufferline-tabpages*
+TABPAGES                                                 *bufferline-tabpages*
 
 Set `options.mode = "tabs"` for one entry per Neovim tabpage. Each entry
 uses the active window's buffer unless |bufferline-filtering| selects
@@ -251,8 +250,8 @@ NUMBERS                                                    *bufferline-numbers*
 
 Set `options.numbers` to "none" (default), "buffer_id", "ordinal", "both",
 or a function returning a label. The function receives these fields:
-  * `raise` - a helper function to convert the passed number to superscript e.g. `raise(id)`.
-  * `lower` - a helper function to convert the passed number to subscript e.g. `lower(id)`.
+  * `raise` - Format a number as superscript with `raise(id)`.
+  * `lower` - Format a number as subscript with `lower(id)`.
   * `ordinal` - The buffer ordinal number before grouping and sorting.
   * `jump_position` - The one-based target of :BufferLineGoToBuffer.
   * `id` - A buffer number or a tabpage handle, depending on the mode.
@@ -298,7 +297,9 @@ state, including global disable, without relying on DiagnosticChanged for
 enable/disable notifications. Error, warning, info and hint totals remain
 exact regardless of diagnostic volume; no sampling or count limit is used.
 Insert/replace updates follow `vim.diagnostic.config().update_in_insert`.
-CoC retains its own provider and `diagnostics_update_in_insert` policy.
+CoC uses `diagnostics_update_in_insert`. Each CocDiagnosticChange requests
+a fresh list. Bufferline matches filenames literally, ignores incomplete
+records and summarizes the latest response once for subsequent redraws.
 SessionLoadPost invalidates the cache even if order persistence is off.
 While 'eventignore' suppresses DiagnosticChanged or BufWipeout the plugin
 reads live counts. Restoring the option normally invalidates the cache.
@@ -397,25 +398,28 @@ in the collected list from the last render. >lua
 ==============================================================================
 PINNING BUFFERS                                           *bufferline-pinning*
 
-Buffers can be pinned to the start of the bufferline by using the
-`:BufferLineTogglePin` command, this will override other groupings or sorting
-order for the buffer and position it left of all other buffers.
+Use |:BufferLineTogglePin| to move a listed buffer into the pinned group.
+This takes precedence over group matchers. Pins appear first by default.
 
-With `sessionoptions+=globals`, pins are saved as a versioned JSON list in
+Load Bufferline before the session and enable `sessionoptions+=globals`
+before saving it. Session scripts contain commands and absolute paths.
+Source only trusted sessions and keep them out of bug reports.
+
+Bufferline stores pins as a versioned JSON list in
 `g:BufferlinePinnedBuffers`. Restoring a session replaces the previous pins by
-exact filename; missing buffers are skipped and other group memberships are
-left alone. Restoration does not create buffers or change their listed state.
+exact filename. Missing buffers are skipped and other groups are left alone.
+Restoration does not create buffers or change their listed state.
 Unnamed buffers can be pinned during use but cannot be persisted by filename.
 
 Single-filename legacy sessions are supported. Old comma-separated records
-are ambiguous (commas may belong to filenames) and are rejected with a warning;
-pin those buffers again and save the session to migrate. Invalid metadata
-clears previous pins rather than restoring a partial or guessed set.
+are ambiguous because commas may belong to filenames. Bufferline warns and
+clears the old pins. Back up those sessions, pin the files again and save.
+Invalid metadata also clears previous pins.
 
-Neovim 0.12 session files emit SessionLoadPre, allowing sessions without saved
-pin metadata to clear the previous session's global. For older session scripts
-or custom loaders which omit that event, emit SessionLoadPre before restoring
-globals and SessionLoadPost afterwards. Re-save old scripts with Neovim 0.12.
+Neovim 0.12 and later emit |SessionLoadPre| before restoring globals. This
+clears the previous session's pin metadata even if the next session has
+none. Re-save older scripts. Custom loaders should emit |SessionLoadPre|
+before restoring globals and |SessionLoadPost| afterwards.
 
                                                       *bufferline.toggle_pin()*
 `require('bufferline').toggle_pin(bufnr)` toggles a listed, accepted
@@ -435,19 +439,17 @@ Ex commands run on the next event loop turn.
 
                                                            *bufferline.is_pinned()*
 `require('bufferline').is_pinned(bufnr)` returns a boolean indicating whether
-the buffer is pinned. 0 denotes the current buffer; invalid/deleted handles
+the buffer is pinned. 0 denotes the current buffer. Invalid or wiped handles
 return false. This query works before a redraw, including for unlisted buffers
 in another scope.nvim tab. It does not change focus, ordering or buffer state.
 `require('bufferline.groups').is_pinned(bufnr)` is the equivalent group API.
-Use these APIs instead of the internal `_is_pinned(element)` helper.
 
                                                         *bufferline.restore_pins()*
 `require('bufferline').restore_pins()` re-applies the validated saved pin names
-to existing buffers. Most session loaders need no explicit call: Bufferline
-does this on every SessionLoadPost. A loader which recreates hidden buffers
-later (such as a scope.nvim post-restore hook) should call it once after those
+to existing buffers. Bufferline does this on every SessionLoadPost.
+A loader that recreates hidden buffers later should call it once after those
 buffers exist. Valid missing names remain in the session global for this
-purpose; opening a file alone does not automatically pin it. A pin edit or
+purpose. Opening a file alone does not automatically pin it. A pin edit or
 buffer rename/wipe records the current live pins. Call this hook before user
 interaction, because it replaces current pin memberships with saved ones.
 
@@ -469,15 +471,10 @@ To customize the built-in pin icon, include the group in your options. >lua
 ==============================================================================
 REGULAR TAB SIZES                                  *bufferline-regular-tabs*
 
-Generally this plugin enforces a minimum tab size so that the buffer line
-appears consistent. Where a tab is smaller than the tab size it is padded.
-If it is larger than the tab size it is allowed to grow up to the max name
-length specified (+ the other indicators). If you set
-`enforce_regular_tabs = true` tabs will be prevented from extending beyond
-the tab size and all tabs will be the same length
-
-NOTE: when this option is set to `true`. It will disable the ability to
-deduplicate buffers.
+Bufferline pads short names toward `tab_size`. Longer names can grow up to
+`max_name_length` when `truncate_names` is enabled. Set `enforce_regular_tabs`
+to limit the name using `tab_size` and hide duplicate directory prefixes.
+Numbers, group icons, diagnostic text and separators can still add cells.
 
 ==============================================================================
 COMPACT MODE                                            *bufferline-compact*
@@ -666,8 +663,7 @@ and multibyte characters. These keys affect |:BufferLinePick| and
 ==============================================================================
 MOUSE ACTIONS                                     *bufferline-mouse-actions*
 
-You can configure different type of mouse clicks to behave differently. The
-current mouse click types are
+Configure clicks with these options.
 
 * Left - `left_mouse_command`
 * Right - `right_mouse_command`
@@ -778,7 +774,9 @@ CUSTOM AREAS                                           *bufferline-custom-areas*
 
 Set `custom_areas.left` or `custom_areas.right` to a function returning a
 list of styled fragments. Their text accepts tabline format codes. Use %%
-for a literal percent sign. A link names an existing highlight group.
+for a literal percent sign. Escape dynamic labels such as paths with
+`text:gsub("%%", "%%%%")` before including them in a custom area.
+A link names an existing highlight group.
 
 This example shows the current buffer's error count. The callback runs
 on each redraw, so request the counts once. >lua
@@ -840,7 +838,8 @@ those options. Check `:ls` for listed buffers and compare their IDs with
 check |bufferline-pinning| and |bufferline.restore_order()|.
 
 For a fork-specific report, include the commit, Neovim version, minimal
-setup and steps to reproduce. For issues reproduced on upstream, see
+setup and steps to reproduce. Replace private paths and project data with
+synthetic examples. For issues reproduced on upstream, see
 https://github.com/akinsho/bufferline.nvim/issues
 
 vim:tw=78:sw=4:ft=help:norl:

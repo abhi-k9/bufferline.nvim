@@ -1,21 +1,19 @@
-name: Feature Request
-description: Request for a new feature
-title: "[Feature Request]: "
-labels: ["enhancement"]
+name: Feature request
+description: Suggest an improvement to Bufferline
+title: "[Feature] "
+labels: [enhancement]
 body:
   - type: textarea
-    id: "what-feature"
+    id: problem
     attributes:
-      label: "What?"
-      description: "Describe the feature you want to see."
-      placeholder: "Please describe the feature you want to see and most importantly how it will work."
+      label: What are you trying to do?
+      description: Describe the workflow and any limitations of the existing options.
+    validations:
+      required: true
   - type: textarea
-    id: "why-feature"
+    id: behavior
     attributes:
-      label: "Why?"
-      description: "Describe the reason why you want to see this feature."
-      placeholder: "Please describe the reason why you want this feature, it should be applicable to more people than just you."
-  - type: markdown
-    attributes:
-      value: |
-        Please note that I won't just add features simply because you request them, my time is limited so if you would like to see a feature you should consider if and how you can contribute it yourself.
+      label: What behavior would help?
+      description: Use a small example with synthetic file names and settings.
+    validations:
+      required: true
