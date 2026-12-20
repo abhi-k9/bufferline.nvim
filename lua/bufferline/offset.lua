@@ -75,15 +75,7 @@ local function window_highlight(win_id)
   return group
 end
 
---- This helper checks to see if bufferline supports creating an offset for the given layout
---- Valid window layouts can be
---- * A list of full height splits in a row:
---- `{'row', ['leaf', id], ['leaf', id]}`
---- * A row of splits where one on either edge is not full height but the matching
---- split is on the top:
---- e.g. the vertical tool bar is split in two such as for undo tree
---- `{'row', ['col', ['leaf', id], ['leaf', id]], ['leaf', id]}`
----
+--- At either edge, accept a leaf or the top pane of a stacked sidebar.
 ---@param windows any[]
 ---@return boolean, number
 local function is_valid_layout(windows)
@@ -92,9 +84,7 @@ local function is_valid_layout(windows)
   return supported_win_types[win_type] and type(win_id) == "number", win_id
 end
 
---- Test if the windows within a layout row contain the correct panel buffer
---- NOTE: this only tests the first and last windows as those are the only
---- ones that it makes sense to add a panel for
+--- Interior windows do not border the start or end of the tabline.
 ---@param windows any[]
 ---@param offset table
 ---@return boolean
@@ -115,9 +105,7 @@ local function is_offset_section(windows, offset)
   return false, nil, nil
 end
 
---- Iterate over COLUMN layout by always picking the first element.
---- Assuming this is the topmost window, it's the one that should
---- dictate the tabline offset.
+--- Follow top rows until reaching the windows adjacent to the tabline.
 ---@param layout any[]
 ---@return any[]
 local function iterate_col_layout(layout)

@@ -69,7 +69,6 @@ local function get_active_buf_for_tab(tab_num)
   return api.nvim_win_get_buf(window)
 end
 
----Choose the active window's buffer as the buffer for that tab
 ---@param buf integer
 ---@return string
 local function get_buffer_name(buf)
@@ -82,12 +81,7 @@ local function get_valid_tabs()
   return vim.tbl_filter(function(t) return api.nvim_tabpage_is_valid(t) end, api.nvim_list_tabpages())
 end
 
---- Get tab buffers based on open windows within the tab
---- this is similar to tabpagebuflist but doesn't involve
---- the viml round trip or the quirk where it occasionally returns
---- a number
----@param tab_num number
----@return number[]
+-- Preserve repeated buffer IDs for name formatters that describe the split layout.
 local function get_tab_buffers(tab_num) return vim.tbl_map(api.nvim_win_get_buf, api.nvim_tabpage_list_wins(tab_num)) end
 
 local function get_diagnostics(buffers, all_diagnostics)

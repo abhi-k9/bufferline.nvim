@@ -1,6 +1,3 @@
----------------------------------------------------------------------------//
--- User commands
----------------------------------------------------------------------------//
 local lazy = require("bufferline.lazy")
 local ui = lazy.require("bufferline.ui") ---@module "bufferline.ui"
 local state = lazy.require("bufferline.state") ---@module "bufferline.state"

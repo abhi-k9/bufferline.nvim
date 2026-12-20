@@ -1,6 +1,3 @@
----------------------------------------------------------------------------//
--- HELPERS
----------------------------------------------------------------------------//
 local lazy = require("bufferline.lazy")
 local constants = lazy.require("bufferline.constants") ---@module "bufferline.constants"
 local config = lazy.require("bufferline.config") ---@module "bufferline.config"
@@ -42,10 +39,10 @@ function M.measure(...)
   return M.fold(function(accum, item) return accum + strwidth(tostring(item)) end, { ... }, 0)
 end
 
----@generic T
----@param callback fun(item: T, index: integer): T
+---@generic T, U
+---@param callback fun(item: T, index: integer): U
 ---@param list T[]
----@return T[]
+---@return U[]
 function M.map(callback, list)
   local accum = {}
   for index, item in ipairs(list) do
@@ -77,12 +74,10 @@ function M.for_each(callback, list, matcher)
   end
 end
 
---- creates a table containing the forward and reversed mapping from the provided
---- table.
---- similar to the now deprecated vim.tbl_add_reverse_lookup
+--- Map in both directions, for example between severity codes and names.
 --- @generic K,V
 --- @param tbl table<K,V>
---- @return table<V,K>
+--- @return table<K|V,K|V>
 function M.tbl_add_reverse_lookup(tbl)
   local ret = {}
   for k, v in pairs(tbl) do
@@ -204,7 +199,7 @@ function M.get_icon(opts)
   end
 
   if not loaded then
-    -- TODO: deprecate this in favour of nvim-web-devicons
+    -- Keep the Vimscript provider usable without loading a Lua icon plugin.
     if fn.exists("*WebDevIconsGetFileTypeSymbol") > 0 then return fn.WebDevIconsGetFileTypeSymbol(opts.path), "" end
     return "", ""
   end

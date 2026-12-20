@@ -1,6 +1,3 @@
------------------------------------------------------------------------------//
--- UI
------------------------------------------------------------------------------//
 local lazy = require("bufferline.lazy")
 local utils = lazy.require("bufferline.utils") ---@module "bufferline.utils"
 local config = lazy.require("bufferline.config") ---@module "bufferline.config"
@@ -25,8 +22,7 @@ local api = vim.api
 
 local sep_names = constants.sep_names
 local sep_chars = constants.sep_chars
--- string.len counts number of bytes and so the unicode icons are counted
--- larger than their display width. So we use nvim's strwidth
+-- Budget screen cells so multibyte glyphs align with mouse targets.
 local strwidth = vim.api.nvim_strwidth
 local padding = constants.padding
 local visibility = constants.visibility
@@ -44,10 +40,6 @@ local components = {
     pick = "pick",
   },
 }
-
-----------------------------------------------------------------------------------------------------
--- Hover events
-----------------------------------------------------------------------------------------------------
 
 ---@param item bufferline.Component?
 local function set_hover_state(item)

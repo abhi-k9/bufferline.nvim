@@ -7,10 +7,6 @@ local commands = lazy.require("bufferline.commands") ---@module "bufferline.comm
 local state = lazy.require("bufferline.state") ---@module "bufferline.state"
 local separator = view.separator
 
-----------------------------------------------------------------------------------------------------
--- CONSTANTS
-----------------------------------------------------------------------------------------------------
-
 local pins = require("bufferline.pins")
 local PINNED_ID = pins.id
 local PINNED_NAME = "pinned"
@@ -19,10 +15,6 @@ local UNGROUPED_ID = "ungrouped"
 
 local api = vim.api
 local M = {}
-
-----------------------------------------------------------------------------------------------------
--- UTILS
-----------------------------------------------------------------------------------------------------
 
 --- Remove illegal characters from a group name
 ---@param name string
@@ -71,20 +63,13 @@ builtin.pinned = Group:new({
   },
 })
 
-----------------------------------------------------------------------------------------------------
--- STATE
-----------------------------------------------------------------------------------------------------
-
 --- @type bufferline.GroupState
 local group_state = {
   -- A table of buffers mapped to a specific group by a user
   manual_groupings = {},
   user_groups = {},
   ordered = {},
-  --- Represents a list of maps of type `{id = buf_id, index = position in list}`
-  --- so that rather than storing the components we store their positions
-  --- with an easy way to look them up later.
-  --- e.g. `[[group 1, {id = 12, index = 1}, {id = 10, index 2}], [group 2, {id = 5, index = 3}]]`
+  -- Keep IDs and positions so commands do not retain old render closures.
   components_by_group = {},
 }
 
@@ -92,8 +77,6 @@ local group_state = {
 ---@return string
 local function get_manual_group(element) return group_state.manual_groupings[element.id] end
 
---- Wrapper to abstract interacting directly with manual groups as the access mechanism
--- can vary i.e. buffer id or path and this should be changed in a centralised way.
 ---@param id number
 ---@param group_id string?
 local function set_manual_group(id, group_id) group_state.manual_groupings[id] = group_id end
@@ -113,8 +96,7 @@ local function with_deprecation(obj)
   })
 end
 
----Group buffers based on user criteria
----buffers only carry a copy of the group ID which is then used to retrieve the correct group
+--- Manual assignments override the first matching group in priority order.
 ---@param buffer bufferline.Buffer
 ---@return string?
 function M.set_id(buffer)

@@ -11,7 +11,7 @@ local separator = {}
 
 local function space_end(hl_groups) return { { highlight = hl_groups.fill.hl_group, text = C.padding } } end
 
----@param group bufferline.Group,
+---@param group bufferline.Group
 ---@param hls  table<string, table<string, string>>
 ---@param count string
 ---@return bufferline.Separators
@@ -32,7 +32,7 @@ function separator.pill(group, hls, count)
   return { sep_start = indicator, sep_end = space_end(hls) }
 end
 
----@param group bufferline.Group,
+---@param group bufferline.Group
 ---@param hls  table<string, table<string, string>>
 ---@param count string
 ---@return bufferline.Separators

@@ -1,9 +1,6 @@
 local config = require("bufferline.config") ---@module "bufferline.config"
 
 local M = {}
----------------------------------------------------------------------------//
--- Sorters
----------------------------------------------------------------------------//
 local api, fn = vim.api, vim.fn
 
 -- Resolve paths at most once per entry and sort operation. A subsequent

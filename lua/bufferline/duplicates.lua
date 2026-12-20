@@ -139,9 +139,7 @@ function M.component(context)
   local element = context.tab
   local hl = context.current_highlights
   local options = context.options or config.options
-  -- there is no way to enforce a regular tab size as specified by the
-  -- user if we are going to potentially increase the tab length by
-  -- prefixing it with the parent dir(s)
+  -- Regular tabs reserve no cells for a variable-width directory prefix.
   if element.duplicated and options.show_duplicate_prefix and not options.enforce_regular_tabs then
     local dir = element:ancestor(
       element.prefix_count,

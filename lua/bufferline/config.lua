@@ -17,8 +17,7 @@ local PRESETS = {
   no_italic = 4,
 }
 
----The local class instance of the merged user's configuration
----this includes all default values and highlights filled out
+--- The resolved options and palette for the current setup.
 ---@type bufferline.Config
 local config = {}
 

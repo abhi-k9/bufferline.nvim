@@ -10,9 +10,6 @@ local log = lazy.require("bufferline.utils.log") ---@module "bufferline.utils.lo
 local api = vim.api
 local visibility = constants.visibility
 local if_nil = vim.nonnil or vim.F.if_nil
----------------------------------------------------------------------------//
--- Highlights
----------------------------------------------------------------------------//
 local M = {}
 
 local PREFIX = "BufferLine"
@@ -191,8 +188,7 @@ function M.for_element(element, vis, frame)
   hl.buffer = hl_group("buffer", "background")
   hl.background = hl.buffer
 
-  -- If the element is part of a group then the highlighting for the elements name will be changed
-  -- to match highlights for that group
+  -- A styled group replaces the label color without changing its background key.
   if element.group then
     local group = groups.get_by_id(element.group)
     if group and group.name and group.highlight then hl.buffer = hl_group(group.name) end

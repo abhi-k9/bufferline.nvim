@@ -17,9 +17,7 @@ _G.___bufferline_private = _G.___bufferline_private or {} -- to guard against re
 
 local api = vim.api
 
------------------------------------------------------------------------------//
 --- API values
------------------------------------------------------------------------------//
 local M = {
   move = commands.move,
   move_to = commands.move_to,
@@ -51,7 +49,6 @@ local M = {
 
   groups = groups,
 }
------------------------------------------------------------------------------//
 
 --- @param listed_buffers? integer[]
 --- @return bufferline.Component[]

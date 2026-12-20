@@ -15,13 +15,13 @@
 
 ---@class bufferline.Indicator
 ---@field style? "underline" | "icon" | "none"
----@field icon? string
+---@field icon? string|string[]
 
 ---@alias bufferline.Mode 'tabs' | 'buffers'
 
 ---@alias bufferline.DiagnosticIndicator fun(count: number, level: string, errors: table<string, integer>, ctx: {buffer: bufferline.TabElement, tab: bufferline.TabElement}): string?
 
----@alias bufferline.HoverOptions {reveal: string[], delay: integer, enabled: boolean}
+---@alias bufferline.HoverOptions {reveal?: string[], delay?: integer, enabled?: boolean}
 ---@alias bufferline.IconFetcherOpts {directory: boolean, filename: string?, path: string, extension: string, filetype: string?, type: string}
 ---@alias bufferline.Command string | fun(id: integer) | false
 ---@alias bufferline.CustomArea fun(): table[]
@@ -86,13 +86,15 @@
 ---@field fg? string | bufferline.HLLink
 ---@field bg? string | bufferline.HLLink
 ---@field sp? string
----@field special? string
+---@field ctermfg? integer
+---@field ctermbg? integer
+---@field default? boolean
+---@field link? string
 ---@field bold? boolean
 ---@field italic? boolean
 ---@field underline? boolean
 ---@field undercurl? boolean
 ---@field hl_group? string
----@field hl_name? string
 
 ---@alias bufferline.Highlights table<string, bufferline.HLGroup>
 
@@ -106,7 +108,7 @@
 ---@field user bufferline.UserConfig original copy of user preferences
 ---@field merge fun(self: bufferline.Config, defaults: bufferline.Config): bufferline.Config
 ---@field validate fun(self: bufferline.Config, defaults: bufferline.Config, resolved: bufferline.Highlights): nil
----@field resolve fun(self: bufferline.Config, defaults: bufferline.Config): bufferline.Config
+---@field resolve fun(self: bufferline.Config, defaults: bufferline.Config): bufferline.Highlights?
 ---@field is_tabline fun(self: bufferline.Config):boolean
 ---@field is_bufferline fun(self: bufferline.Config):boolean
 
@@ -284,4 +286,4 @@
 ---@field sort_by (string|function)?
 ---@field current_index integer?
 ---@field custom_sort integer[]? Explicit order from a manual move or session restore
----@field prev_components bufferline.TabElement[]
+---@field prev_components? bufferline.TabElement[]
