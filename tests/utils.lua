@@ -35,14 +35,14 @@ function M.find_text(component, text)
 end
 
 function MockBuffer:new(o)
-  self.icon = o.icon or ""
+  o.icon = o.icon or ""
   self.__index = self
   setmetatable(o, self)
   o.type = "buffer"
   return o
 end
 
-function MockBuffer:is_end() return if_nil(self.is_end, false) end
+function MockBuffer:is_end() return false end
 
 function MockBuffer:current() return if_nil(self._is_current, true) end
 

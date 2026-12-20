@@ -186,7 +186,7 @@ describe("Bufferline tests:", function()
     end)
   end)
 
-  -- FIXME: nvim_bufferline() needs to be manually called
+  -- A headless editor needs an explicit redraw before viewport commands.
   describe("commands - ", function()
     it("should close buffers to the right of the current buffer", function()
       bufferline.setup({

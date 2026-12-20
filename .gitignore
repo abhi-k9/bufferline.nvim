@@ -1,3 +1,5 @@
 .luacheckcache
 screenshots/
-.tests/
+/.tests
+/doc/tags
+__pycache__/

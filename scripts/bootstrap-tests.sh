@@ -2,19 +2,31 @@
 set -euo pipefail
 cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.."
 
+# Keep incomplete downloads out of packpath. On failure only remove the
+# staging directory created by this invocation, never an existing checkout.
+staging=
+cleanup() {
+  if [[ -n "$staging" ]]; then rm -rf -- "$staging"; fi
+}
+trap cleanup EXIT
+
 install_dependency() {
-  # minimal_init.lua puts this pack tree on Neovim's packpath. Verify existing
-  # checkouts too, so local runs and CI exercise the same dependency revisions.
   local repository="$1" revision="$2"
   local directory=".tests/site/pack/deps/start/${repository##*/}"
-  if [[ ! -d "$directory" ]]; then
-    mkdir -p "$directory"
-    git -C "$directory" init -q
-    git -C "$directory" remote add origin "https://github.com/$repository.git"
-    timeout --kill-after=5s 60s git -C "$directory" fetch -q --depth=1 origin "$revision"
-    git -C "$directory" checkout -q --detach FETCH_HEAD
+  if [[ ! -e "$directory" && ! -L "$directory" ]]; then
+    mkdir -p "${directory%/*}"
+    staging=$(mktemp -d .tests/install.XXXXXXXX)
+    local checkout="$staging/${repository##*/}"
+    git init -q "$checkout"
+    git -C "$checkout" remote add origin "https://github.com/$repository.git"
+    timeout --kill-after=5s 60s git -C "$checkout" fetch -q --depth=1 origin "$revision"
+    git -C "$checkout" checkout -q --detach "$revision"
+    mv -- "$checkout" "${directory%/*}/"
+    rmdir "$staging"
+    staging=
   fi
-  if [[ "$(git -C "$directory" rev-parse HEAD)" != "$revision" ]]; then
+  # An empty folder would otherwise resolve HEAD from the parent fork.
+  if [[ ! -e "$directory/.git" || "$(git -C "$directory" rev-parse --verify -q HEAD)" != "$revision" ]]; then
     echo "Unexpected test dependency revision: $directory (expected $revision)" >&2
     exit 1
   fi

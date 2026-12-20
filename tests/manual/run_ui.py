@@ -121,11 +121,14 @@ def phase_environment(home, project, args, icons, phase):
     # Each editor gets a fresh profile, even when it restores the session
     # files from the previous process. Keep temporary sockets here as well.
     home.mkdir(mode=0o700)
-    env = os.environ.copy()
-    for key in ('NVIM', 'VIM', 'VIMRUNTIME', 'VIMINIT', 'EXINIT', 'LUA_PATH', 'LUA_CPATH', 'BUFFERLINE_SCOPE'):
-        env.pop(key, None)
+    # Host specs run in the child. Pass only process and locale settings,
+    # keeping personal editor settings and unrelated credentials out of it.
+    keep = ('PATH', 'LANG', 'LC_ALL', 'LC_CTYPE', 'TERM', 'COLORTERM',
+            'SYSTEMROOT', 'WINDIR', 'COMSPEC', 'PATHEXT')
+    env = {key: os.environ[key] for key in keep if key in os.environ}
     env.update(
         HOME=str(home), USERPROFILE=str(home), NVIM_APPNAME='nvim',
+        APPDATA=str(home / 'AppData/Roaming'), LOCALAPPDATA=str(home / 'AppData/Local'),
         NVIM_LOG_FILE=str(home / 'nvim.log'), BUFFERLINE_ROOT=str(ROOT),
         BUFFERLINE_CONFIG_ROOT=str(args.config.resolve()),
         BUFFERLINE_THEME=str(args.theme.resolve()), BUFFERLINE_ICONS=str(icons),
