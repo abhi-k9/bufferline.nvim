@@ -77,53 +77,16 @@ local function validate_user_options(options)
   end
 end
 
----@param options bufferline.Options
----@return {[string]: table}[]
-local function get_offset_highlights(options)
-  if not options or not options.offsets then return {} end
-  return utils.fold(function(accum, offset, i)
-    if offset.highlight and type(offset.highlight) == "table" then accum[fmt("offset_%d", i)] = offset.highlight end
-    return accum
-  end, options.offsets)
-end
-
----@param options bufferline.Options
----@return table[]
-local function get_group_highlights(options)
-  if not options or not options.groups or not options.groups.items then return {} end
-  return utils.fold(function(accum, group)
-    if group.highlight then accum[group.name] = group.highlight end
-    return accum
-  end, options.groups.items)
-end
-
-local function validate_user_highlights(opts, defaults, hls)
-  if not hls then return end
-  local incorrect = { invalid_hl = {} }
-
-  local offset_highlights = get_offset_highlights(opts)
-  local group_highlights = get_group_highlights(opts)
-  local all_hls = vim.tbl_extend("force", {}, hls, offset_highlights, group_highlights)
-
-  for k, _ in pairs(all_hls) do
-    if hls[k] then
-      if not defaults.highlights[k] then table.insert(incorrect.invalid_hl, k) end
-    end
+local function validate_user_highlights(defaults, hls)
+  -- Only top-level overrides name built-in groups. Sidebar and group
+  -- settings are nested in options and never reach this table.
+  local unknown = {}
+  for key in pairs(hls or {}) do
+    if not defaults.highlights[key] then unknown[#unknown + 1] = key end
   end
-
-  -- Don't continue if there are no incorrect highlights
-  if next(incorrect.invalid_hl) then
-    local is_plural = #incorrect.invalid_hl > 1
-    local msg = table.concat({
-      table.concat(incorrect.invalid_hl, ", "),
-      is_plural and " are " or " is ",
-      "not",
-      is_plural and " " or " a ",
-      "valid highlight",
-      is_plural and " groups. " or " group. ",
-      "Please check :help bufferline-highlights for all valid highlights",
-    })
-    utils.notify(msg, "error")
+  if #unknown > 0 then
+    table.sort(unknown)
+    utils.notify("Unknown highlights (" .. table.concat(unknown, ", ") .. "). See :help bufferline-highlights", "error")
   end
 end
 
@@ -149,7 +112,7 @@ end
 function Config:validate(defaults, resolved)
   validate_config_structure(self.user)
   validate_user_options(self.user.options)
-  validate_user_highlights(self.user.options, defaults, resolved)
+  validate_user_highlights(defaults, resolved)
 end
 
 function Config:mode()
@@ -182,57 +145,20 @@ local function derive_colors(preset)
   local normal_bg = hex({ name = "Normal", attribute = "bg" })
   local string_fg = hex({ name = "String", attribute = "fg" })
 
-  local error_fg = hex({
-    name = "DiagnosticError", -- diagnostic with text highlight
-    attribute = "fg",
-    fallback = {
-      name = "DiagnosticError", -- diagnostic with underline highlight
-      attribute = "sp",
-      fallback = {
-        name = "Error",
-        attribute = "fg",
-      },
-    },
-  })
-
-  local warning_fg = hex({
-    name = "DiagnosticWarn",
-    attribute = "fg",
-    fallback = {
-      name = "DiagnosticWarn",
-      attribute = "sp",
-      fallback = {
-        name = "WarningMsg",
-        attribute = "fg",
-      },
-    },
-  })
-
-  local info_fg = hex({
-    name = "DiagnosticInfo",
-    attribute = "fg",
-    fallback = {
-      name = "DiagnosticInfo",
-      attribute = "sp",
-      fallback = {
-        name = "Normal",
-        attribute = "fg",
-      },
-    },
-  })
-
-  local hint_fg = hex({
-    name = "DiagnosticHint",
-    attribute = "fg",
-    fallback = {
-      name = "DiagnosticHint",
-      attribute = "sp",
-      fallback = {
-        name = "Directory",
-        attribute = "fg",
-      },
-    },
-  })
+  -- Themes may define only the underline color for a severity.
+  local function severity_color(name, fallback)
+    return hex({
+      name = name,
+      attribute = "fg",
+      fallback = { name = name, attribute = "sp", fallback = { name = fallback, attribute = "fg" } },
+    })
+  end
+  local severity_colors = {
+    error = severity_color("DiagnosticError", "Error"),
+    warning = severity_color("DiagnosticWarn", "WarningMsg"),
+    info = severity_color("DiagnosticInfo", "Normal"),
+    hint = severity_color("DiagnosticHint", "Directory"),
+  }
 
   local tabline_sel_bg = hex({
     name = "TabLineSel",
@@ -271,11 +197,6 @@ local function derive_colors(preset)
   -- diagnostic colors by default are a few shades darker
   local normal_diagnostic_fg = tint(normal_fg, diagnostic_shading)
   local comment_diagnostic_fg = tint(comment_fg, diagnostic_shading)
-  local hint_diagnostic_fg = tint(hint_fg, diagnostic_shading)
-  local info_diagnostic_fg = tint(info_fg, diagnostic_shading)
-  local warning_diagnostic_fg = tint(warning_fg, diagnostic_shading)
-  local error_diagnostic_fg = tint(error_fg, diagnostic_shading)
-
   local indicator_style = vim.tbl_get(config, "user", "options", "indicator", "style")
   local has_underline_indicator = indicator_style == "underline"
 
@@ -284,7 +205,7 @@ local function derive_colors(preset)
   local trunc_marker_fg = comment_fg
   local trunc_marker_bg = separator_background_color
 
-  return {
+  local palette = {
     trunc_marker = {
       fg = trunc_marker_fg,
       bg = trunc_marker_bg,
@@ -384,150 +305,6 @@ local function derive_colors(preset)
       sp = underline_sp,
       underline = has_underline_indicator,
     },
-    hint = {
-      fg = comment_fg,
-      sp = hint_fg,
-      bg = background_color,
-    },
-    hint_visible = {
-      fg = visible_fg,
-      bg = visible_bg,
-      italic = is_minimal and italic,
-      bold = is_minimal and bold,
-    },
-    hint_selected = {
-      fg = hint_fg,
-      bg = normal_bg,
-      bold = bold,
-      italic = italic,
-      underline = has_underline_indicator,
-      sp = underline_sp or hint_fg,
-    },
-    hint_diagnostic = {
-      fg = comment_diagnostic_fg,
-      sp = hint_diagnostic_fg,
-      bg = background_color,
-    },
-    hint_diagnostic_visible = {
-      fg = comment_diagnostic_fg,
-      bg = visible_bg,
-    },
-    hint_diagnostic_selected = {
-      fg = hint_diagnostic_fg,
-      bg = normal_bg,
-      bold = bold,
-      italic = italic,
-      underline = has_underline_indicator,
-      sp = underline_sp or hint_diagnostic_fg,
-    },
-    info = {
-      fg = comment_fg,
-      sp = info_fg,
-      bg = background_color,
-    },
-    info_visible = {
-      fg = visible_fg,
-      bg = visible_bg,
-      italic = is_minimal and italic,
-      bold = is_minimal and bold,
-    },
-    info_selected = {
-      fg = info_fg,
-      bg = normal_bg,
-      bold = bold,
-      italic = italic,
-      underline = has_underline_indicator,
-      sp = underline_sp or info_fg,
-    },
-    info_diagnostic = {
-      fg = comment_diagnostic_fg,
-      sp = info_diagnostic_fg,
-      bg = background_color,
-    },
-    info_diagnostic_visible = {
-      fg = comment_diagnostic_fg,
-      bg = visible_bg,
-    },
-    info_diagnostic_selected = {
-      fg = info_diagnostic_fg,
-      bg = normal_bg,
-      bold = bold,
-      italic = italic,
-      underline = has_underline_indicator,
-      sp = underline_sp or info_diagnostic_fg,
-    },
-    warning = {
-      fg = comment_fg,
-      sp = warning_fg,
-      bg = background_color,
-    },
-    warning_visible = {
-      fg = visible_fg,
-      bg = visible_bg,
-      italic = is_minimal and italic,
-      bold = is_minimal and bold,
-    },
-    warning_selected = {
-      fg = warning_fg,
-      bg = normal_bg,
-      bold = bold,
-      italic = italic,
-      underline = has_underline_indicator,
-      sp = underline_sp or warning_fg,
-    },
-    warning_diagnostic = {
-      fg = comment_diagnostic_fg,
-      sp = warning_diagnostic_fg,
-      bg = background_color,
-    },
-    warning_diagnostic_visible = {
-      fg = comment_diagnostic_fg,
-      bg = visible_bg,
-    },
-    warning_diagnostic_selected = {
-      fg = warning_diagnostic_fg,
-      bg = normal_bg,
-      bold = bold,
-      italic = italic,
-      underline = has_underline_indicator,
-      sp = underline_sp or warning_diagnostic_fg,
-    },
-    error = {
-      fg = comment_fg,
-      bg = background_color,
-      sp = error_fg,
-    },
-    error_visible = {
-      fg = visible_fg,
-      bg = visible_bg,
-      italic = is_minimal and italic,
-      bold = is_minimal and bold,
-    },
-    error_selected = {
-      fg = error_fg,
-      bg = normal_bg,
-      bold = bold,
-      italic = italic,
-      underline = has_underline_indicator,
-      sp = underline_sp or error_fg,
-    },
-    error_diagnostic = {
-      fg = comment_diagnostic_fg,
-      bg = background_color,
-      sp = error_diagnostic_fg,
-    },
-    error_diagnostic_visible = {
-      fg = comment_diagnostic_fg,
-      bg = visible_bg,
-    },
-    error_diagnostic_selected = {
-      fg = error_diagnostic_fg,
-      bg = normal_bg,
-      bold = bold,
-      italic = italic,
-      underline = has_underline_indicator,
-      sp = underline_sp or error_diagnostic_fg,
-    },
     modified = {
       fg = string_fg,
       bg = background_color,
@@ -594,7 +371,7 @@ local function derive_colors(preset)
       bg = visible_bg,
     },
     pick_selected = {
-      fg = error_fg,
+      fg = severity_colors.error,
       bg = normal_bg,
       bold = bold,
       italic = italic,
@@ -602,13 +379,13 @@ local function derive_colors(preset)
       underline = has_underline_indicator,
     },
     pick_visible = {
-      fg = error_fg,
+      fg = severity_colors.error,
       bg = visible_bg,
       bold = bold,
       italic = italic,
     },
     pick = {
-      fg = error_fg,
+      fg = severity_colors.error,
       bg = background_color,
       bold = bold,
       italic = italic,
@@ -618,13 +395,35 @@ local function derive_colors(preset)
       bg = separator_background_color,
     },
   }
+  -- Build distinct tables for each key. A user override for one severity
+  -- or visibility must never change the others during the config merge.
+  local function selected(fg)
+    return {
+      fg = fg,
+      bg = normal_bg,
+      bold = bold,
+      italic = italic,
+      underline = has_underline_indicator,
+      sp = underline_sp or fg,
+    }
+  end
+  for name, fg in pairs(severity_colors) do
+    local badge = tint(fg, diagnostic_shading)
+    palette[name] = { fg = comment_fg, bg = background_color, sp = fg }
+    palette[name .. "_visible"] = {
+      fg = visible_fg,
+      bg = visible_bg,
+      italic = is_minimal and italic,
+      bold = is_minimal and bold,
+    }
+    palette[name .. "_selected"] = selected(fg)
+    palette[name .. "_diagnostic"] = { fg = comment_diagnostic_fg, bg = background_color, sp = badge }
+    palette[name .. "_diagnostic_visible"] = { fg = comment_diagnostic_fg, bg = visible_bg }
+    palette[name .. "_diagnostic_selected"] = selected(badge)
+  end
+  return palette
 end
 
--- Ideally this plugin should generate a beautiful tabline a little similar
--- to what you would get on other editors. The aim is that the default should
--- be so nice it's what anyone using this plugin sticks with. It should ideally
--- work across any well designed colorscheme deriving colors automagically.
--- Icons from https://fontawesome.com/cheatsheet
 ---@return bufferline.Config
 local function get_defaults()
   local preset = vim.tbl_get(config, "user", "options", "style_preset") --[[@as bufferline.StylePreset]]
@@ -640,9 +439,6 @@ local function get_defaults()
     close_command = "bdelete %d",
     left_mouse_command = "buffer %d",
     middle_mouse_command = nil,
-    -- U+2590 ▐ Right half block, this character is right aligned so the
-    -- background highlight doesn't appear in the middle
-    -- alternatives:  right aligned => ▕ ▐ ,  left aligned => ▍
     indicator = { icon = constants.indicator, style = "icon" },
     clickable_trunc_markers = false,
     left_trunc_marker = "",
@@ -767,12 +563,6 @@ local function set_group_highlights(hls)
       hls[name] = vim.tbl_extend("keep", group_hl, hls.buffer)
       hls[visible_name] = vim.tbl_extend("keep", group_hl, hls.buffer_visible)
       hls[selected_name] = vim.tbl_extend("keep", group_hl, hls.buffer_selected)
-
-      hls[name].hl_group = highlights.generate_name(name)
-      hls[sep_name].hl_group = highlights.generate_name(sep_name)
-      hls[label_name].hl_group = highlights.generate_name(label_name)
-      hls[visible_name].hl_group = highlights.generate_name(visible_name)
-      hls[selected_name].hl_group = highlights.generate_name(selected_name)
     end
   end
 end
@@ -786,8 +576,8 @@ function M.apply(quiet)
   local resolved = config:resolve(defaults)
   if not quiet then config:validate(defaults, resolved) end
   config:merge(defaults)
-  set_highlight_names(config.highlights)
   set_group_highlights(config.highlights)
+  set_highlight_names(config.highlights)
   return config
 end
 

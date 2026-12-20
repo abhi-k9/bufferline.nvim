@@ -43,18 +43,16 @@ local hl_keys = {
   underdot = true,
 }
 
----These values will error if a theme does not set a normal ctermfg or ctermbg @see: #433
-if not vim.opt.termguicolors:get() then
-  hl_keys.ctermfg = "ctermfg"
-  hl_keys.ctermbg = "ctermbg"
-  hl_keys.cterm = "cterm"
-end
+local terminal_keys = { ctermfg = true, ctermbg = true, cterm = true }
 
 local function filter_invalid_keys(hl)
-  return utils.fold(function(accum, item, key)
-    if hl_keys[key] then accum[key] = item end
-    return accum
-  end, hl)
+  -- Color mode can change between setup calls or colorschemes.
+  local terminal = not vim.o.termguicolors
+  local result = {}
+  for key, value in pairs(hl) do
+    if hl_keys[key] or (terminal and terminal_keys[key]) then result[key] = value end
+  end
+  return result
 end
 
 ---Apply a single highlight

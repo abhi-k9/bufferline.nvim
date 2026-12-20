@@ -27,6 +27,20 @@ describe("Highlights -", function()
     assert.is_false(hl.default)
   end)
 
+  it("honors the current color mode when applying highlights again", function()
+    config.setup({})
+    config.apply()
+    local previous = vim.o.termguicolors
+    local function apply(rgb)
+      vim.o.termguicolors = rgb
+      return highlights.set("BufferLineColorModeTest", { ctermfg = 10, default = false })
+    end
+    local gui, terminal = apply(true), apply(false)
+    vim.o.termguicolors = previous
+    assert.is_nil(gui.ctermfg)
+    assert.equals(10, terminal.ctermfg)
+  end)
+
   it("preserves explicit false and prefers vim.nonnil without deprecation calls", function()
     config.setup({ options = { themable = true } })
     config.apply()
