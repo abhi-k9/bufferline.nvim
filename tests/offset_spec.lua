@@ -37,8 +37,7 @@ describe("Offset tests:", function()
 
   after_each(function()
     vim.cmd("silent only")
-    --- FIXME: open a new tab so that new windows get assigned each time
-    vim.cmd("tabnew")
+    vim.cmd("silent! %bwipeout!")
   end)
 
   it("should not trigger if no offsets are specified", function()
@@ -49,7 +48,16 @@ describe("Offset tests:", function()
     assert.equal(data.right, "")
   end)
 
-  it("should create an offset if a compatible panel if open", function()
+  it("uses the exact Normal mapping even when NormalNC follows it", function()
+    local ft, win = open_test_panel()
+    vim.wo[win].winhighlight = "Normal:Directory,NormalNC:Error"
+    bufferline.setup({ options = { offsets = { { filetype = ft } } } })
+    assert.is_truthy(offsets.get().left:find("%#Directory#", 1, true))
+    vim.wo[win].winhighlight = "NormalNC:Error"
+    assert.is_truthy(offsets.get().left:find("%#Normal#", 1, true))
+  end)
+
+  it("creates an offset for a matching open panel", function()
     local ft = open_test_panel()
     local opts = {
       highlights = {},

@@ -61,8 +61,9 @@ function M.append(out, parts)
   end
   for _, part in ipairs(parts) do
     local attr = part.attr
-    if overrides and attr then part.highlight = overrides[attr.__id] or part.highlight end
-    if part.highlight then out[#out + 1] = highlights.hl(part.highlight) end
+    -- Custom separators may reuse a segment across groups or redraws.
+    local highlight = overrides and attr and overrides[attr.__id] or part.highlight
+    if highlight then out[#out + 1] = highlights.hl(highlight) end
     if attr and not attr.global then out[#out + 1] = attr.prefix end
     if M.has_text(part) then
       local text = text_of(part.text)

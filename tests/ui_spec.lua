@@ -24,6 +24,13 @@ describe("UI Tests", function()
       assert.equals("([%#Label#<80%%>])", result)
     end)
 
+    it("keeps highlight extensions local to one use of a shared segment", function()
+      local label = ui.set_id({ text = "label", highlight = "Normal" }, "item")
+      local override = { attr = { extends = { { id = "item", highlight = "Error" } } } }
+      assert.equals("%#Error#label", ui.to_tabline_str({ label, override }))
+      assert.equals("%#Normal#label", ui.to_tabline_str({ label }))
+    end)
+
     it("resolves visibility only once for each element", function()
       config.setup({})
       config.apply()

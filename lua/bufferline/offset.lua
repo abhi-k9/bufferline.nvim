@@ -65,23 +65,14 @@ local function get_section_text(size, highlight, offset, is_left)
   return (not is_left and sep or "") .. str .. (is_left and sep or "")
 end
 
----A heuristic to attempt to derive a windows background color from a winhighlight
----@param win_id integer
----@param attribute string?
----@param match string?
----@return string|nil
-local function guess_window_highlight(win_id, attribute, match)
-  assert(win_id, 'A window id must be passed to "guess_window_highlight"')
-  attribute = attribute or "bg"
-  match = match or "Normal"
-  local hl = vim.wo[win_id].winhighlight
-  if not hl then return end
-  local parts = vim.split(hl, ",")
-  for i = #parts, 1, -1 do
-    local grp, hl_name = unpack(vim.split(parts[i], ":"))
-    if grp and grp:match(match) then return hl_name end
+-- Only a mapping for Normal describes the sidebar background. A later
+-- NormalNC or NormalFloat entry must not override it by substring match.
+local function window_highlight(win_id)
+  local group = "Normal"
+  for name in ("," .. vim.wo[win_id].winhighlight):gmatch(",Normal:([^,]+)") do
+    group = name
   end
-  return match
+  return group
 end
 
 --- This helper checks to see if bufferline supports creating an offset for the given layout
@@ -165,7 +156,7 @@ function M.get()
         if is_valid and win_id then
           local width = math.max(0, api.nvim_win_get_width(win_id) + (offset.padding or 0))
 
-          local hl_name = offset.highlight or guess_window_highlight(win_id) or config.highlights.fill.hl_group
+          local hl_name = offset.highlight or window_highlight(win_id)
 
           local hl = highlights.hl(hl_name)
           local component = get_section_text(width, { text = hl, sep = sep_hl }, offset, is_left)
