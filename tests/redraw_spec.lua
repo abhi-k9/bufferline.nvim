@@ -13,6 +13,22 @@ describe("listed buffers during redraw", function()
     vim.o.showtabline = showtabline
   end)
 
+  it("renders and sorts by tab without copying unrelated tab variables", function()
+    line.setup({ options = { sort_by = "tabs", show_tab_indicators = true } })
+    vim.cmd.tabnew()
+    vim.t.name = { "unrelated" }
+    vim.fn.gettabinfo = function() error("copied tab variables") end
+    local function check(expected)
+      local raw = nvim_bufferline()
+      assert.is_truthy(raw:find(expected, 1, true))
+    end
+    check("%2T 2 ")
+    vim.t.name = "100%"
+    vim.cmd.tabmove(0)
+    check("%1T 100%% ")
+    vim.t.name = nil
+  end)
+
   it("takes one snapshot and toggles from the unfiltered count", function()
     local first = api.nvim_get_current_buf()
     local hidden = api.nvim_create_buf(false, false)

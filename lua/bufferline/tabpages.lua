@@ -16,25 +16,21 @@ local padding = constants.padding
 
 local function tab_click_component(num) return "%" .. num .. "T" end
 
----@param tabpage { tabnr: number, variables: { name: string }, windows: number[] }
----@param is_active boolean
----@param style string | { [1]: string, [2]: string }
----@param highlights bufferline.Highlights
-local function render(tabpage, is_active, style, highlights)
-  local h = highlights
-  local hl = is_active and h.tab_selected.hl_group or h.tab.hl_group
-  local separator_hl = is_active and h.tab_separator_selected.hl_group or h.tab_separator.hl_group
-  local chars = type(style) == "table" and style or constants.sep_chars[style] or constants.sep_chars.thin
-  local name = padding .. (tabpage.variables.name or tabpage.tabnr) .. padding
-  local char_order = ({ thick = { 1, 2 }, thin = { 1, 2 } })[style] or { 2, 1 }
+-- A tab-local name can belong to another plugin. Read only the label,
+-- never copy the entire tab variable dictionary (which can include sessions).
+local function render(tab, number, active, left, right, h)
+  local hl = active and h.tab_selected.hl_group or h.tab.hl_group
+  local sep = active and h.tab_separator_selected.hl_group or h.tab_separator.hl_group
+  local name = vim.t[tab].name
+  if type(name) ~= "string" and type(name) ~= "number" then name = number end
   return {
-    { highlight = separator_hl, text = chars[char_order[1]] },
+    { highlight = sep, text = left },
     {
       highlight = hl,
-      text = name,
-      attr = { prefix = tab_click_component(tabpage.tabnr), escape = true },
+      text = padding .. name .. padding,
+      attr = { prefix = tab_click_component(number), escape = true },
     },
-    { highlight = separator_hl, text = chars[char_order[2]] },
+    { highlight = sep, text = right },
   }
 end
 
@@ -49,23 +45,25 @@ function M.rename_tab(tabnr, name)
 end
 
 function M.get()
-  local tabs = vim.fn.gettabinfo()
-  local current_tab = vim.fn.tabpagenr()
-  local highlights = config.highlights
-  local style = config.options.separator_style
-  return utils.map(function(tab)
-    local is_active_tab = current_tab == tab.tabnr
-    local components = render(tab, is_active_tab, style, highlights)
-    return {
-      component = components,
-      id = tab.tabnr,
-      windows = tab.windows,
-    }
-  end, tabs)
+  local current = api.nvim_get_current_tabpage()
+  local h, style = config.highlights, config.options.separator_style
+  local chars = type(style) == "table" and style or constants.sep_chars[style] or constants.sep_chars.thin
+  local left, right = chars[1], chars[2]
+  if style ~= "thick" and style ~= "thin" then
+    left, right = right, left
+  end
+  return utils.map(
+    function(tab, number)
+      return {
+        component = render(tab, number, current == tab, left, right, h),
+        id = number,
+        windows = api.nvim_tabpage_list_wins(tab),
+      }
+    end,
+    api.nvim_list_tabpages()
+  )
 end
 
----@param tab_num integer
----@return integer
 local function get_active_buf_for_tab(tab_num)
   local window = api.nvim_tabpage_get_win(tab_num)
   return api.nvim_win_get_buf(window)

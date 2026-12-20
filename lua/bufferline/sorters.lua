@@ -50,12 +50,12 @@ end
 -- Capture membership once per render, including when groups sort separately.
 local function sort_by_tabs()
   local ranks = {}
-  for _, tab in ipairs(fn.gettabinfo()) do
-    local buffers = fn.tabpagebuflist(tab.tabnr)
+  for number = 1, fn.tabpagenr("$") do
+    local buffers = fn.tabpagebuflist(number)
     if buffers ~= 0 then
       -- A buffer displayed in several tabs historically takes the last tab's rank.
       for _, id in ipairs(buffers) do
-        ranks[id] = tab.tabnr
+        ranks[id] = number
       end
     end
   end
