@@ -460,6 +460,7 @@ local function get_defaults()
     always_show_bufferline = true,
     auto_toggle_bufferline = true,
     persist_buffer_sort = true,
+    tab_local_order = false,
     move_wraps_at_ends = false,
     max_prefix_length = 15,
     sort_by = "id",

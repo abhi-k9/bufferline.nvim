@@ -1,4 +1,5 @@
 local lazy = require("bufferline.lazy")
+local order = lazy.require("bufferline.order") ---@module "bufferline.order"
 local ui = lazy.require("bufferline.ui") ---@module "bufferline.ui"
 local utils = lazy.require("bufferline.utils") ---@module "bufferline.utils"
 local state = lazy.require("bufferline.state") ---@module "bufferline.state"
@@ -51,26 +52,20 @@ local M = {
 }
 
 --- @param listed_buffers? integer[]
---- @return bufferline.Component[]
 --- @param buffers_snapshot? integer[]
+--- @return bufferline.Component[]
 local function collect(listed_buffers, buffers_snapshot)
-  local is_tabline = config:is_tabline()
-  local components = is_tabline and tabpages.get_components(state)
-    or buffers.get_components(state, listed_buffers, buffers_snapshot)
+  if not config:is_tabline() then return buffers.collect(listed_buffers, buffers_snapshot) end
 
-  -- Insertion-based ordering needs the previous render to place newly opened buffers.
-  -- Capture that order before state.set publishes the new one.
-  local native_order = is_tabline and (state.manual_tab_order or config.options.sort_by == "tabs")
+  -- Native tab order already comes from nvim_list_tabpages. Saved buffer
+  -- numbers may coincide with unrelated tab handles.
+  local native_order = state.manual_tab_order or config.options.sort_by == "tabs"
   local sorter = sorters.new({
     current_index = state.current_element_index,
     prev_components = state.components,
-    -- Native tab order already comes from nvim_list_tabpages. Saved order
-    -- contains buffer numbers, which may coincide with unrelated tab handles.
-    custom_sort = not is_tabline and state.custom_sort or nil,
     sort_by = native_order and "none" or nil,
   })
-
-  return not is_tabline and groups.render(components, sorter) or sorter(components)
+  return sorter(tabpages.get_components(state))
 end
 
 --- @param listed_buffers? integer[]
@@ -84,6 +79,7 @@ local function bufferline(listed_buffers, buffers_snapshot)
   local frame = ui.new_frame()
   local active, current_idx = utils.find(function(component) return component.id == frame.current end, state.components)
   state.current_element_index = current_idx
+  if not is_tabline then order.record_frame(state.components) end
   if state.is_picking then require("bufferline.pick").prioritize(state.components, current_idx) end
   for position, element in ipairs(state.components) do
     element.jump_position = position
@@ -114,11 +110,13 @@ function M.refresh_diagnostics()
   ui.refresh()
 end
 
+--- Capture display order for loaders that suppress SessionWritePre.
+function M.save_order() order.save() end
+
 --- Reapply the saved order after a session loader has created its buffers.
 function M.restore_order()
   if not config.options.persist_buffer_sort then return end
-  local ids = utils.restore_positions()
-  state.custom_sort = ids and #ids > 0 and ids or nil
+  order.restore()
   ui.refresh()
 end
 
@@ -194,23 +192,14 @@ local function setup_autocommands(conf)
       end,
     })
   end
-  if options.persist_buffer_sort then
-    -- Clear the old order before the next session restores its globals.
-    api.nvim_create_autocmd("SessionLoadPre", {
-      group = BUFFERLINE_GROUP,
-      callback = function() vim.g[require("bufferline.constants").positions_key] = nil end,
-    })
-    api.nvim_create_autocmd("SessionLoadPost", {
-      group = BUFFERLINE_GROUP,
-      callback = M.restore_order,
-    })
-  end
-  if not options.always_show_bufferline then
-    -- toggle tabline
+  order.setup(BUFFERLINE_GROUP, options, M.restore_order)
+  if not options.always_show_bufferline or config:is_bufferline() then
     api.nvim_create_autocmd({ "BufAdd", "TabEnter" }, {
       pattern = "*",
       group = BUFFERLINE_GROUP,
       callback = function(event)
+        state.rendered_tab = nil
+        if options.always_show_bufferline then return end
         -- Scope can relist hundreds of buffers at once. Adding another
         -- cannot hide a visible line. TabEnter still checks the final count.
         if event.event == "BufAdd" and vim.o.showtabline == 2 then return end

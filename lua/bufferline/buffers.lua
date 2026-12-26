@@ -7,6 +7,8 @@ local duplicates = require("bufferline.duplicates") ---@module "bufferline.dupli
 local diagnostics = require("bufferline.diagnostics") ---@module "bufferline.diagnostics"
 local models = require("bufferline.models") ---@module "bufferline.models"
 
+local order = require("bufferline.order")
+local sorters = require("bufferline.sorters")
 local M = {}
 
 local api = vim.api
@@ -56,15 +58,15 @@ function M.accepts(id)
 end
 
 ---Return a list of the buffers open in nvim as Components
----@param state bufferline.State
 ---@param listed_buffers? integer[]
 ---@param buffers_snapshot? integer[]
----@return bufferline.Buffer[]
-function M.get_components(state, listed_buffers, buffers_snapshot)
+---@return bufferline.Buffer[], bufferline.SorterOptions
+function M.get_components(listed_buffers, buffers_snapshot)
+  local sorting = order.sort_options()
   local options = config.options
   local buf_nums = listed_buffers or utils.get_valid_buffers()
   buf_nums = M.filter(buf_nums, options.custom_filter)
-  buf_nums = get_updated_buffers(buf_nums, state.custom_sort)
+  buf_nums = get_updated_buffers(buf_nums, sorting.custom_sort)
 
   pick.reset()
   duplicates.reset()
@@ -90,7 +92,13 @@ function M.get_components(state, listed_buffers, buffers_snapshot)
     end
   end
 
-  return duplicates.mark(components)
+  return duplicates.mark(components), sorting
+end
+
+-- Commands and redraws must group and sort the same live snapshot.
+function M.collect(listed_buffers, buffers_snapshot)
+  local components, sorting = M.get_components(listed_buffers, buffers_snapshot)
+  return groups.render(components, sorters.new(sorting))
 end
 
 return M

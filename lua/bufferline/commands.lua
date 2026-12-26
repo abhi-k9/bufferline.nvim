@@ -175,13 +175,18 @@ function M.close_with_pick() pick.choose_then(M.close) end
 
 function M.unpin_and_close(id) return M.close(id or get_current_element()) end
 
--- A key sequence may enter a scoped tab and jump again before the UI
--- gets a redraw. Use a live list only at that boundary.
+-- Reuse the focusable order until membership, grouping or the active tab
+-- changes. User filters can change without any notification from Neovim.
 local function jump_order()
-  if config:is_bufferline() and state.rendered_tab ~= api.nvim_get_current_tabpage() then
-    return require("bufferline").get_elements({ refresh = true }).elements
+  if config:is_tabline() then return state.components end
+  if state.rendered_tab == api.nvim_get_current_tabpage() and not config.options.custom_filter then
+    return state.components
   end
-  return state.components
+  local tab, options = api.nvim_get_current_tabpage(), config.options
+  local components = require("bufferline.buffers").collect()
+  -- A filter or formatter may itself switch tabs or replace setup().
+  if tab ~= api.nvim_get_current_tabpage() or options ~= config.options then return {} end
+  return state.focusable(components)
 end
 
 ---Jump by viewport position, or by full jump order when absolute is true.
@@ -197,13 +202,10 @@ function M.go_to(num, absolute)
   if element then open_element(element.id) end
 end
 
----@param current_state bufferline.State
----@param opts table?
+---@param list bufferline.Component[]
 ---@return number?
 ---@return bufferline.TabElement?
-function M.get_current_element_index(current_state, opts)
-  opts = opts or { include_hidden = false }
-  local list = opts.include_hidden and current_state.__components or current_state.components
+function M.get_current_element_index(list)
   local current = get_current_element()
   for index, item in ipairs(list) do
     local element = item:as_element()
@@ -228,33 +230,37 @@ local function apply_order(elements)
     end
     state.manual_tab_order = true
   else
-    state.custom_sort = utils.get_ids(elements)
-    if config.options.persist_buffer_sort then utils.save_positions(state.custom_sort) end
+    require("bufferline.order").set(elements)
+    state.rendered_tab = api.nvim_get_current_tabpage()
   end
   state.components = elements
   ui.refresh()
+end
+
+local function swap(list, to_index, from)
+  local to = to_index < 0 and #list + 1 + to_index or to_index
+  if not from or not list[from] or not list[to] or from == to then return end
+  local reordered = vim.list_slice(list)
+  reordered[from], reordered[to] = list[to], list[from]
+  apply_order(reordered)
+  if list[from].group ~= list[to].group then state.rendered_tab = nil end
 end
 
 --- Swap two one-based positions. Negative destinations count from the right.
 ---@param to_index integer
 ---@param from_index? integer
 function M.move_to(to_index, from_index)
-  local from = from_index or M.get_current_element_index(state)
-  local list = state.components
-  local to = to_index < 0 and #list + 1 + to_index or to_index
-  if not from or not list[from] or not list[to] or from == to then return end
-  local reordered = vim.list_slice(list)
-  reordered[from], reordered[to] = list[to], list[from]
-  apply_order(reordered)
+  local list = jump_order()
+  swap(list, to_index, from_index or M.get_current_element_index(list))
 end
 
 --- Move within the current group. Wrapping also works when every entry is pinned.
 ---@param direction integer
 function M.move(direction)
   if direction == 0 then return end
-  local index, element = M.get_current_element_index(state)
+  local items = jump_order()
+  local index, element = M.get_current_element_index(items)
   if not index then return end
-  local items = state.components
   local target = index + direction
   if not items[target] or items[target].group ~= element.group then
     if not config.options.move_wraps_at_ends then return end
@@ -263,7 +269,7 @@ function M.move(direction)
       target = target - direction
     end
   end
-  M.move_to(target, index)
+  swap(items, target, index)
 end
 
 ---@param direction integer
@@ -324,10 +330,12 @@ function M.close_others() close_matching() end
 --- sorts all elements
 --- @param sort_by (string|function)?
 function M.sort_by(sort_by)
-  if next(state.components) == nil then return utils.notify("Unable to find elements to sort, sorry", "warn") end
-  local elements = vim.list_slice(state.components)
+  local elements = vim.list_slice(jump_order())
+  if next(elements) == nil then return utils.notify("Unable to find elements to sort, sorry", "warn") end
   sorters.sort(elements, { sort_by = sort_by })
   apply_order(elements)
+  -- A sort may mix groups. Regroup before a following move or jump.
+  if config:is_bufferline() then state.rendered_tab = nil end
 end
 
 function M.rename_tab(args)

@@ -63,10 +63,16 @@ local function sort_by_tabs()
   return function(a, b) return rank(a.id) < rank(b.id) end
 end
 
-local function previous_indices(components)
+local function previous_indices(opts)
   local indices = {}
-  for index, item in ipairs(components or {}) do
-    indices[item.id] = index
+  if opts.prev_ids then
+    for index, id in ipairs(opts.prev_ids) do
+      indices[id] = index
+    end
+  else
+    for index, item in ipairs(opts.prev_components or {}) do
+      indices[item.id] = index
+    end
   end
   return indices
 end
@@ -75,7 +81,7 @@ end
 -- newly seen entries use their IDs as a tie-breaker until both have positions.
 local function comparator(sort_by, opts)
   if sort_by == "insert_after_current" then
-    local indices = previous_indices(opts.prev_components)
+    local indices = previous_indices(opts)
     local current = opts.current_index or 1
     return function(a, b)
       local ai, bi = indices[a.id], indices[b.id]
@@ -85,7 +91,7 @@ local function comparator(sort_by, opts)
       return a.id < b.id
     end
   elseif sort_by == "insert_at_end" then
-    local indices = previous_indices(opts.prev_components)
+    local indices = previous_indices(opts)
     return function(a, b)
       local ai, bi = indices[a.id], indices[b.id]
       if ai and bi then return ai < bi end

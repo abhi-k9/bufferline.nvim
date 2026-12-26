@@ -26,7 +26,7 @@ end
 
 ---@param list bufferline.Component[]
 ---@return bufferline.Component[]
-local function filter_invisible(list)
+function M.focusable(list)
   local visible = {}
   for _, item in ipairs(list) do
     if item.focusable ~= false and not item.hidden then visible[#visible + 1] = item end
@@ -46,7 +46,7 @@ function M.set(new_state)
     -- Hit testing counts group markers, but position-based jumps skip them.
     if key == "visible_components" then state.visible_items = value end
     if component_keys[key] then
-      value = filter_invisible(value --[=[@as bufferline.Component[]]=])
+      value = M.focusable(value --[=[@as bufferline.Component[]]=])
     end
     state[key] = value
   end
