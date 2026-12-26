@@ -66,7 +66,7 @@ builtin.pinned = Group:new({
 --- @type bufferline.GroupState
 local group_state = {
   -- A table of buffers mapped to a specific group by a user
-  manual_groupings = {},
+  manual_groupings = _G.___bufferline_private and _G.___bufferline_private.manual_groupings or {},
   user_groups = {},
   ordered = {},
   -- Keep IDs and positions so commands do not retain old render closures.
@@ -79,7 +79,10 @@ local function get_manual_group(element) return group_state.manual_groupings[ele
 
 ---@param id number
 ---@param group_id string?
-local function set_manual_group(id, group_id) group_state.manual_groupings[id] = group_id end
+local function set_manual_group(id, group_id)
+  group_state.manual_groupings[id] = group_id
+  state.rendered_tab = nil
+end
 
 --- Matchers receive a small set of buffer fields. Warn on legacy field access
 --- and direct callers to query Neovim with the supplied buffer ID.
@@ -150,7 +153,10 @@ function M.component(ctx)
   }
 end
 
-function M.restore_pins() pins.restore(group_state.manual_groupings) end
+function M.restore_pins()
+  pins.restore(group_state.manual_groupings)
+  state.rendered_tab = nil
+end
 
 -- Normalize sparse priorities into dense render slots. Ties follow declaration
 -- order, which also makes overlapping matchers deterministic.
@@ -190,6 +196,9 @@ function M.setup(conf)
   for id, group in pairs(group_state.manual_groupings) do
     if not group_state.user_groups[group] then set_manual_group(id, nil) end
   end
+  -- A plugin reload clears Lua modules. Retain only live ID assignments
+  -- alongside our click handlers, including pins on unnamed buffers.
+  if _G.___bufferline_private then _G.___bufferline_private.manual_groupings = group_state.manual_groupings end
   pins.setup(group_state)
 end
 
@@ -264,14 +273,17 @@ end
 function M.set_hidden(id, value)
   assert(id, "You must pass in a group ID to set its state")
   local group = group_state.user_groups[id]
-  if group then group.hidden = value end
+  if group then
+    group.hidden = value
+    state.rendered_tab = nil
+  end
 end
 
 ---@param priority number?
 ---@param name string?
 function M.toggle_hidden(priority, name)
   local group = priority and group_by_priority(priority) or group_by_name(name)
-  if group then group.hidden = not group.hidden end
+  if group then M.set_hidden(group.id, not group.hidden) end
 end
 
 ---Get the names for all bufferline groups
@@ -332,7 +344,7 @@ function M.action(name, action)
     local group = group_by_name(name)
     if not group then return end
     local tab = api.nvim_get_current_tabpage()
-    local targets = require("bufferline.buffers").get_components(state)
+    local targets = require("bufferline.buffers").get_components()
     for _, buffer in ipairs(targets) do
       if group_state.user_groups[group.id] ~= group or api.nvim_get_current_tabpage() ~= tab then break end
       if buffer.group == group.id and api.nvim_buf_is_valid(buffer.id) and vim.bo[buffer.id].buflisted then
@@ -376,7 +388,7 @@ function M.handle_group_enter()
     end
   end
   if not needs_update then return end
-  local _, element = commands.get_current_element_index(state, { include_hidden = true })
+  local _, element = commands.get_current_element_index(state.__components)
   if not element or not element.group then return end
   local current_group = M.get_by_id(element.group)
   if not current_group then return end

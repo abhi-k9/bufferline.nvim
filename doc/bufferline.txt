@@ -91,6 +91,7 @@ you want to change. For tabpage defaults see |bufferline-tabpages|. >lua
             sort_by = "id",
             move_wraps_at_ends = false,
             persist_buffer_sort = true,
+            tab_local_order = false,
             always_show_bufferline = true,
             auto_toggle_bufferline = true,
             close_command = "bdelete %d",
@@ -453,6 +454,12 @@ purpose. Opening a file alone does not automatically pin it. A pin edit or
 buffer rename/wipe records the current live pins. Call this hook before user
 interaction, because it replaces current pin memberships with saved ones.
 
+                                                          *bufferline.save_order()*
+`require('bufferline').save_order()` captures the tab-local orders for a
+session. Neovim 0.13 calls this through SessionWritePre. On Neovim 0.12,
+or when a loader suppresses that event, call it just before |:mksession|.
+See |bufferline-tab-local-order|.
+
                                                        *bufferline.restore_order()*
 `require('bufferline').restore_order()` re-applies the saved manual buffer order
 when `persist_buffer_sort` is enabled. Bufferline calls it on SessionLoadPost.
@@ -511,6 +518,25 @@ the second. Use a tie breaker to keep equal names in a predictable order. >lua
         },
     })
 <
+Per-tab order                                     *bufferline-tab-local-order*
+
+Set `options.tab_local_order = true` to keep moves and one-time sorts in the
+current tab. For example, moving C left in A B C produces A C B. A second tab
+can still show A B C or a different set of files. The default is false.
+
+Scope can manage which buffers are listed. Bufferline applies your filter,
+orders the remaining entries and groups pins first. A shared buffer has one
+pin state and an independent position in each tab. New buffers follow the
+manual order unless an insertion mode places them beside the current buffer.
+The option has no effect on native tab moves in tabs mode.
+
+For sessions, enable `persist_buffer_sort` and include "globals" and "tabpages"
+in 'sessionoptions'. See |bufferline.save_order()| and |bufferline.restore_order()|.
+The optional g:BufferlineTabPositions stores lists of exact filenames in tab
+display order. Unnamed buffers keep their positions only while open. Older
+sessions with just g:BufferlinePositions start each tab with the same order.
+Saving also keeps one list for older readers. Pins use their existing format.
+
 Use |:BufferLineCycleNext| and |:BufferLineCyclePrev| to follow displayed
 order. Native |:bnext| and |:bprevious| follow Neovim's buffer list.
 

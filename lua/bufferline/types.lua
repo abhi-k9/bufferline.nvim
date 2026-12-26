@@ -64,6 +64,7 @@
 ---@field public always_show_bufferline? boolean
 ---@field public auto_toggle_bufferline? boolean
 ---@field public persist_buffer_sort? boolean
+---@field public tab_local_order? boolean
 ---@field public move_wraps_at_ends? boolean
 ---@field public max_prefix_length? number
 ---@field public sort_by? 'none' | 'insert_after_current' | 'insert_at_end' | 'id' | 'extension' | 'relative_directory' | 'directory' | 'tabs' | fun(buffer_a: bufferline.TabElement, buffer_b: bufferline.TabElement): boolean
@@ -267,7 +268,7 @@
 ---@field length integer
 
 ---@class bufferline.State
----@field rendered_tab? integer
+---@field rendered_tab? integer Tab owning the cached jump order, nil when membership or groups changed
 ---@field components bufferline.Component[]? Focusable entries in jump order, before width clipping
 ---@field current_element_index number?
 ---@field is_picking boolean?
@@ -287,3 +288,4 @@
 ---@field current_index integer?
 ---@field custom_sort integer[]? Explicit order from a manual move or session restore
 ---@field prev_components? bufferline.TabElement[]
+---@field prev_ids? integer[]

@@ -132,6 +132,8 @@ if phase == "save" then
   api.nvim_set_current_tabpage(second_tab)
   pin(b)
   vim.g.BufferlinePositions = nil
+  vim.g.BufferlineTabPositions = nil
+  line.restore_order()
   save("session-b.vim")
   return { phase = phase, pins = vim.g.BufferlinePinnedBuffers }
 elseif phase == "restore" then

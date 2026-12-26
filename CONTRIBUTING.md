@@ -48,6 +48,28 @@ are built from the current render. [State](lua/bufferline/state.lua)
 | `state.visible_components` | Focusable entries that fit on screen | `require("bufferline").go_to(n)` |
 | `state.visible_items` | Entries and group markers that fit on screen | Mouse hit testing |
 
+## Trace an order change
+
+[Order](lua/bufferline/order.lua) stores buffer IDs in a Neovim tab variable
+when `tab_local_order` is enabled. Neovim owns its lifetime. No Scope import
+or tab-number map is needed. The default uses `state.custom_sort`. The
+collector intersects the chosen order with listed, accepted IDs. A move
+replaces the visible slots so filtered and collapsed entries can return.
+Pin membership stays in the group registry. Insertion modes reuse the sorter
+with the active tab's previous IDs instead of retaining render objects.
+
+Membership and group changes invalidate the cached jump order. A move,
+cycle or absolute jump before redraw collects live entries when needed.
+Scope unlists buffers before BufDelete, while native deletion fires the event
+with the buffer still listed. Only real deletion or wiping removes positions
+across tabs. Keep work over inactive tabs out of redraws and relisting.
+
+Session writes record filenames by display order. The staged restore resolves
+them again after the loader recreates hidden buffers. Run
+`bash scripts/test.sh tests/tab_order_spec.lua` for permutations, filters,
+reloads and legacy sessions. The native parity probe also checks shared IDs
+after moving a tab and restoring the order on Neovim 0.13.
+
 ## Follow a redraw through the renderer
 
 Each redraw starts with new entries and a fresh highlight cache. The renderer

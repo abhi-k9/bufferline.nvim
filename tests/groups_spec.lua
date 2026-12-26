@@ -21,6 +21,9 @@ describe("Group tests - ", function()
     config = require("bufferline.config")
   end)
 
+  -- Reloading modules preserves live pins. Wipe the test buffer between cases.
+  after_each(function() vim.cmd("silent %bwipeout!") end)
+
   local function set_buf_group(buffer)
     buffer.group = groups.set_id(buffer)
     return buffer

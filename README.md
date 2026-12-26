@@ -92,6 +92,16 @@ manager. See `:help bufferline-filtering`.
 `:BufferLineGoToBuffer 2` jumps to the second focusable entry in either mode.
 Neither command takes a stable ID. See `:help bufferline-tabpages`.
 
+## Independent buffer order in each tab
+
+When using scope.nvim, set `options.tab_local_order = true` in Bufferline.
+Moving a shared file to the front of one tab leaves its position in the
+other tabs alone. Pins still apply everywhere the file is listed. Scope
+controls which files appear. Bufferline works without Scope too.
+
+The default is one order across tabs. This option only affects buffer mode.
+See `:help bufferline-tab-local-order` for session setup.
+
 ## Diagnostics
 
 Set `options.diagnostics` to `"nvim_lsp"` for Neovim diagnostics or `"coc"`

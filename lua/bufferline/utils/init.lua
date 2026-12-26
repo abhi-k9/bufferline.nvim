@@ -143,27 +143,33 @@ end
 --- Resolve saved filenames to this process's buffer IDs, including unlisted
 --- buffers. Keep the saved names intact for a later staged session restore.
 ---@return number[]?
-function M.restore_positions()
+function M.restore_positions(by_name)
   local str = vim.g[constants.positions_key]
   if type(str) ~= "string" then return nil end
   local ok, paths = pcall(vim.json.decode, str)
-  if not ok or type(paths) ~= "table" or not M.is_list(paths) or #paths == 0 then return nil end
+  if not ok then return nil end
+  return M.resolve_positions(paths, by_name)
+end
+
+-- Share a single name index across tabs, but deduplicate within each row:
+-- a buffer can legitimately have a different position in another tab.
+function M.resolve_positions(paths, by_name)
+  if type(paths) ~= "table" or not M.is_list(paths) or #paths == 0 then return nil end
+  by_name = by_name or M.buffers_by_name()
+  local ids, seen = {}, {}
   for _, path in ipairs(paths) do
     if type(path) ~= "string" or path:find("%z") then return nil end
-  end
-
-  local by_name, ids = M.buffers_by_name(), {}
-  for _, path in ipairs(paths) do
-    if by_name[path] then
-      table.insert(ids, by_name[path])
-      by_name[path] = nil
+    local id = by_name[path]
+    if id and not seen[id] then
+      ids[#ids + 1] = id
+      seen[id] = true
     end
   end
   return ids
 end
 
 ---@param ids number[]
-function M.save_positions(ids)
+function M.position_paths(ids)
   local paths = {}
   for _, id in ipairs(ids) do
     if api.nvim_buf_is_valid(id) then
@@ -171,8 +177,10 @@ function M.save_positions(ids)
       if name ~= "" then table.insert(paths, name) end
     end
   end
-  vim.g[constants.positions_key] = vim.json.encode(paths)
+  return paths
 end
+
+function M.save_positions(ids) vim.g[constants.positions_key] = vim.json.encode(M.position_paths(ids)) end
 
 --- @param elements bufferline.TabElement[]
 --- @return number[]

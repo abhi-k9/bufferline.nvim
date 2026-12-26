@@ -96,3 +96,24 @@ api.nvim_set_current_buf(a)
 vim.bo[b].buflisted, vim.bo[c].buflisted = false, false
 check("one listed again", { a }, { 0 }, 0)
 io.write(vim.json.encode(snapshots), "\n")
+
+-- Keep the cross-revision snapshots above comparable. Exercise shared
+-- orders separately on all native CI runners, including Windows paths.
+if line.save_order and vim.fn.exists("##SessionWritePre") == 1 then
+  vim.bo[b].buflisted, vim.bo[c].buflisted = true, true
+  line.setup({ options = { tab_local_order = true, show_buffer_icons = false } })
+  line.move_to(2, 3)
+  api.nvim_set_current_tabpage(second_tab)
+  line.move_to(1, 2)
+  vim.cmd("tabmove 0")
+  api.nvim_exec_autocmds("SessionWritePre", {})
+  local saved = assert(vim.g.BufferlineTabPositions)
+  api.nvim_exec_autocmds("SessionLoadPre", {})
+  vim.g.BufferlineTabPositions = saved
+  api.nvim_exec_autocmds("SessionLoadPost", {})
+  for _, pair in ipairs({ { first_tab, c }, { second_tab, a } }) do
+    api.nvim_set_current_tabpage(pair[1])
+    line.go_to(2, true)
+    assert(api.nvim_get_current_buf() == pair[2])
+  end
+end
