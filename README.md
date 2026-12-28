@@ -29,7 +29,9 @@ With **lazy.nvim**, add this entry to your plugin specs. Lazy passes `opts` to
 
 With another plugin manager, install `abhi-k9/bufferline.nvim` from
 `main` and call `require("bufferline").setup()` after it loads. Enable
-`termguicolors` for colors derived from your theme. To restore sessions,
+`termguicolors` for colors derived from your theme. After changing a theme
+in place, run `:doautocmd ColorScheme` to refresh the palette. Theme overrides
+are preserved by default. To restore sessions,
 load Bufferline before sourcing the session.
 
 ## Usage

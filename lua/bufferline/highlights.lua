@@ -65,6 +65,22 @@ function M.set(name, opts)
   utils.notify(fmt("Failed setting %s highlight, something isn't configured correctly: %s", name, msg), "error")
 end
 
+-- A theme can emit ColorScheme without clearing existing highlights.
+-- Only replace a default if the live definition is still the one we wrote.
+local definitions = {}
+
+local function set_palette(name, attrs)
+  if if_nil(attrs.default, config.options.themable) then
+    local current = api.nvim_get_hl(0, { name = name, link = true, create = false })
+    if not vim.tbl_isempty(current) and not vim.deep_equal(current, definitions[name]) then
+      definitions[name] = nil
+      return
+    end
+    attrs = vim.tbl_extend("force", attrs, { default = false })
+  end
+  if M.set(name, attrs) then definitions[name] = api.nvim_get_hl(0, { name = name, link = true }) end
+end
+
 --- @param conf bufferline.Config
 function M.set_all(conf)
   local msgs = {}
@@ -72,11 +88,11 @@ function M.set_all(conf)
     if not opts or not opts.hl_group then
       msgs[#msgs + 1] = fmt("* %s - %s", name, vim.inspect(opts))
     else
-      M.set(opts.hl_group, opts)
+      set_palette(opts.hl_group, opts)
     end
   end
   if next(msgs) then
-    utils.notify(fmt("Error setting highlight group(s) for: \n", table.concat(msgs, "\n")), "error")
+    utils.notify(fmt("Error setting highlight group(s) for: \n%s", table.concat(msgs, "\n")), "error")
   end
 end
 
@@ -130,7 +146,7 @@ function M.set_icon_highlight(state, hls, base_hl)
     bold = false,
     hl_group = icon_hl,
   })
-  M.set(icon_hl, hl_colors)
+  set_palette(icon_hl, hl_colors)
   icon_hl_cache[icon_hl] = true
   return icon_hl
 end

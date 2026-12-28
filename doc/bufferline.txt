@@ -853,7 +853,11 @@ Diagnostic group's foreground, then its special color, then a fallback.
     DiagnosticInfo      Normal
 
 With `themable = true` (the default), colorschemes can define BufferLine
-highlight groups directly. See |bufferline-highlights|.
+highlight groups directly. On |ColorScheme|, Bufferline refreshes its own
+palette and icon colors even when a theme skips :highlight clear. A group
+changed or linked by the theme keeps that definition. Inspect the active
+group with `:verbose highlight BufferLineBufferSelected`.
+See |bufferline-highlights|.
 
 ==============================================================================
 ISSUES							*bufferline-issues*

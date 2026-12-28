@@ -231,6 +231,23 @@ describe("Bufferline tests:", function()
   end)
 
   describe("Theme - ", function()
+    it("refreshes owned groups without clearing a theme override on ColorScheme", function()
+      local api = vim.api
+      local selected, numbers = "BufferLineBufferSelected", "BufferLineNumbersSelected"
+      api.nvim_set_hl(0, selected, {})
+      api.nvim_set_hl(0, numbers, {})
+      local fg = "#123456"
+      bufferline.setup({
+        highlights = function() return { buffer_selected = { fg = fg }, numbers_selected = { fg = fg } } end,
+      })
+      assert.equals(0x123456, api.nvim_get_hl(0, { name = selected }).fg)
+      api.nvim_set_hl(0, numbers, { link = "Comment" })
+      fg = "#abcdef"
+      api.nvim_exec_autocmds("ColorScheme", {})
+      assert.equals(0xabcdef, api.nvim_get_hl(0, { name = selected }).fg)
+      assert.equals("Comment", api.nvim_get_hl(0, { name = numbers, link = true }).link)
+    end)
+
     it("should update the colors if the colorscheme changes", function()
       vim.cmd("colorscheme blue")
 
